@@ -17,7 +17,11 @@
 1303c1303
 <   bottom: -7.625rem;
 ---
->   bottom: -5.625rem;
+>   bottom: -10rem;
+1306c1306
+<   height: 7rem;
+---
+>   height: 9rem;
 1386a1387,1392
 >     position: fixed;
 >     top: 0;
