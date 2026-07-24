@@ -38,7 +38,7 @@ async function getUid(roleToken = '', userCookie = '') {
 
 async function fetchVisitLogPage(uid, page, roleToken, userCookie) {
     const url = 'https://ak.gryphline.com/user/api/redeem/visitLog';
-    const payload = { uid: Number(uid), page: page };
+    const payload = { uid: uid, page: page };
     const CookieStr = `cookiePref=all; ak-user-tw=${userCookie}`;
     
     const response = await axios.post(url, payload, {
