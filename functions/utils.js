@@ -215,6 +215,7 @@ function analyzeLogs(logs) {
     logsCopy.reverse();
     let lastPullItem = logsCopy[0] || {};
     let lastPullName = lastPullItem.poolName ? lastPullItem.poolName : lastPullItem.poolId;
+    let lastSiteName = lastPullItem.siteName || lastPullName;
     let lastPullId = lastPullItem.poolId || '';
     let category = classifyPool(lastPullId);
     let accumulation = countAcc[category] !== undefined ? countAcc[category] : (countAcc[lastPullId] !== undefined ? countAcc[lastPullId] : 0);
@@ -224,6 +225,7 @@ function analyzeLogs(logs) {
         starcounts,
         starcountsPool,
         lastPullName,
+        lastSiteName,
         lastPullId,
         accumulation,
         countAcc: countAcc,
@@ -231,10 +233,96 @@ function analyzeLogs(logs) {
     };
 }
 
+let gachaTableCache = null;
+let gachaTableLastFetch = 0;
+const GACHA_TABLE_URL = 'https://raw.githubusercontent.com/arkntools/arknights-data-tw-for-maa/main/gacha_table.json';
+const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+
+async function getGachaTable() {
+    const now = Date.now();
+    if (gachaTableCache && (now - gachaTableLastFetch < CACHE_TTL)) {
+        return gachaTableCache;
+    }
+    try {
+        const response = await axios.get(GACHA_TABLE_URL);
+        const data = response.data;
+        
+        let poolDict = {};
+        if (data && data.gachaPoolClient) {
+            for (let pool of data.gachaPoolClient) {
+                poolDict[pool.gachaPoolId] = {
+                    name: pool.gachaPoolName || "",
+                    rule: pool.gachaRuleType || "",
+                    guaranteeName: pool.guaranteeName || ""
+                };
+            }
+        }
+        gachaTableCache = poolDict;
+        gachaTableLastFetch = now;
+        return poolDict;
+    } catch (e) {
+        console.error("Failed to fetch gacha_table:", e);
+        return gachaTableCache || {};
+    }
+}
+
+function generateSiteName(poolId, rawName, guaranteeName) {
+    if (poolId.startsWith("NORM_TC_") || poolId.startsWith("DOUBLE_TC_")) {
+        if (rawName !== "適合多種場合的強力幹員") {
+            if (rawName === "聯合行動") return "聯合行動（四UP池）";
+            if (rawName === "前路迴響") return "前路迴響（三UP池）";
+            return `${rawName}（舊卡池）`;
+        } else {
+            return "常規尋訪（輪換池）";
+        }
+    }
+    if (poolId.startsWith("SINGLE_")) return `${rawName}（單UP池）`;
+    if (poolId.startsWith("SPECIAL_TC_") && rawName === "定向甄選") {
+        return "定向甄選（六選三）";
+    }
+    if (poolId.startsWith("FESCLASSIC_TC_")) return "中堅甄選（自選池）";
+    if (poolId.startsWith("CLASSIC_TC_")) return "中堅尋訪（輪換池）";
+    if (poolId.startsWith("CLASSIC_DOUBLE_TC_")) return "中堅選調（雙UP池）";
+    if (poolId.startsWith("LIMITED_")) return `${rawName}（限定池）`;
+    if (poolId.startsWith("LINKAGE_")) return `${rawName}（連動池）`;
+    if (poolId.startsWith("ATTAIN_TC_") || poolId.startsWith("CLASSIC_ATTAIN_TC_")) {
+        return `${rawName}（必NEW池）`;
+    }
+    if (poolId === "BOOT_") return "新人特惠尋訪";
+    
+    return guaranteeName ? `${guaranteeName}-${rawName}` : rawName;
+}
+
+async function patchMissingSiteNames(logs) {
+    let isDirty = false;
+    let poolDict = null;
+
+    for (let log of logs) {
+        if (!log.siteName) {
+            if (!poolDict) {
+                poolDict = await getGachaTable();
+            }
+            const poolId = log.poolId;
+            if (poolId) {
+                const poolInfo = poolDict[poolId];
+                if (poolInfo) {
+                    log.siteName = generateSiteName(poolId, poolInfo.name, poolInfo.guaranteeName);
+                    isDirty = true;
+                } else {
+                    log.siteName = log.poolName || poolId; 
+                    isDirty = true;
+                }
+            }
+        }
+    }
+    return { patchedLogs: logs, isDirty };
+}
+
 module.exports = {
     getUid,
     fetchVisitLogPage,
     fetchAllLogsSlowly,
     mergeLogs,
-    analyzeLogs
+    analyzeLogs,
+    patchMissingSiteNames
 };

@@ -7,7 +7,8 @@ const {
     getUid, 
     fetchAllLogsSlowly, 
     mergeLogs, 
-    analyzeLogs 
+    analyzeLogs,
+    patchMissingSiteNames
 } = require('./utils');
 
 admin.initializeApp();
@@ -80,6 +81,13 @@ app.get('/', async (req, res) => {
         if (logsDoc.exists) {
             const data = logsDoc.data();
             logs = data.jsonString ? JSON.parse(data.jsonString) : (data.records || []);
+        }
+        
+        // Patch missing siteNames
+        const patchResult = await patchMissingSiteNames(logs);
+        if (patchResult.isDirty) {
+            logs = patchResult.patchedLogs;
+            await db.collection('users').doc(uid).collection('data').doc('logs').set({ jsonString: JSON.stringify(logs) }, { merge: true });
         }
         
         // Analyze logs to plot and interval markup

@@ -114,6 +114,10 @@
       <div class="n9kTOc">
         <div class="zpp1t9">
           <div class="uUPDec">
+            <div class="pool-name-toggle" style="display: flex; margin-right: 1.5rem; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden; font-size: 0.875rem; user-select: none;">
+              <div id="btnOfficialName" class="toggle-btn" style="padding: 0.25rem 0.75rem; cursor: pointer; transition: background 0.3s;" onclick="setPoolNameMode('official')">官方命名</div>
+              <div id="btnSiteName" class="toggle-btn" style="padding: 0.25rem 0.75rem; cursor: pointer; transition: background 0.3s; background: #1bd1fe; color: #0d0d0d; font-weight: bold;" onclick="setPoolNameMode('site')">優化命名</div>
+            </div>
             <div class="Uqsjld">
               <div class="QIHUZh" id="topMenuToggle">
                 操作選單
@@ -171,16 +175,17 @@
                 let uniquePoolsMap = new Map();
                 logs.forEach(log => {
                   let pName = log.poolName || `${log.poolId}（名稱未顯示）`;
+                  let sName = log.siteName || pName;
                   if (!uniquePoolsMap.has(log.poolId)) {
-                    uniquePoolsMap.set(log.poolId, pName);
+                    uniquePoolsMap.set(log.poolId, { pName, sName });
                   }
                 });
                 let uniquePools = Array.from(uniquePoolsMap.entries());
-                uniquePools.forEach(([pId, pName], i) => { 
+                uniquePools.forEach(([pId, names], i) => { 
               %>
                 <div style="margin-bottom: 0.8rem; display: flex; align-items: flex-start;">
                   <input type="checkbox" id="filter-pool-<%= i %>" class="pool-filter-cb" value="<%= pId %>" checked style="margin-top: 3px; cursor: pointer;" />
-                  <label for="filter-pool-<%= i %>" style="margin-left: 0.5rem; font-size: 0.85rem; cursor: pointer; user-select: none; line-height: 1.3;"><%= pName %></label>
+                  <label for="filter-pool-<%= i %>" class="pool-name-display" data-official="<%= names.pName %>" data-site="<%= names.sName %>" style="margin-left: 0.5rem; font-size: 0.85rem; cursor: pointer; user-select: none; line-height: 1.3;"><%= names.pName %></label>
                 </div>
               <% }); %>
             </div>
@@ -224,7 +229,7 @@
                   %>
                   <div class="dashboard-card">
                       <h3>當前卡池狀態</h3>
-                      <p>您最後一次抽取的卡池為：<br/><span style="color: #fff; font-size: 1.3rem;"><%= stats.lastPullName %></span></p>
+                      <p>您最後一次抽取的卡池為：<br/><span class="pool-name-display" data-official="<%= stats.lastPullName %>" data-site="<%= stats.lastSiteName %>" style="color: #fff; font-size: 1.3rem;"><%= stats.lastPullName %></span></p>
                       <p>在該卡池中您一共投入了 <span class="highlight-number"><%= lastTotal %></span> 抽，距離上次六星已經墊了 <span class="highlight-number"><%= stats.accumulation %></span> 抽</p>
                       <p>其中有 <span style="color: #f7ff00"><%= lastCounts['5'] %></span> 次 6 星 (<%= lastTotal > 0 ? (lastCounts['5']/lastTotal*100).toFixed(1) : 0 %>%)，<span style="color: #cc7a00"><%= lastCounts['4'] %></span> 次 5 星 (<%= lastTotal > 0 ? (lastCounts['4']/lastTotal*100).toFixed(1) : 0 %>%)，<br/>
                       <span style="color: #a231ff"><%= lastCounts['3'] %></span> 次 4 星 (<%= lastTotal > 0 ? (lastCounts['3']/lastTotal*100).toFixed(1) : 0 %>%)，<span style="color: #19d1ff"><%= lastCounts['2'] %></span> 次 3 星 (<%= lastTotal > 0 ? (lastCounts['2']/lastTotal*100).toFixed(1) : 0 %>%)</p>
@@ -328,9 +333,10 @@
                     let currentRecentGroup = null;
                     logs.filter(item => String(item.rarity) === '5').forEach(item => {
                         let currentPoolName = item.poolName || `${item.poolId}（名稱未顯示）`;
+                        let currentSiteName = item.siteName || currentPoolName;
                         let currentPoolId = item.poolId;
                         if (!currentRecentGroup || currentRecentGroup.poolId !== currentPoolId) {
-                            currentRecentGroup = { poolName: currentPoolName, poolId: currentPoolId, items: [] };
+                            currentRecentGroup = { poolName: currentPoolName, siteName: currentSiteName, poolId: currentPoolId, items: [] };
                             recentGroups.push(currentRecentGroup);
                         }
                         currentRecentGroup.items.push(item);
@@ -341,7 +347,7 @@
                       let pTotal = pStats['5'] + pStats['4'] + pStats['3'] + pStats['2'];
                   %>
                   <div class="pool-group-wrapper" data-pool="<%= group.poolId %>">
-                    <div class="tshJ_L" style="background: rgba(255,255,255,0.05); margin: 6px 0 6px 0; height: 2rem; padding: 4px 15px; font-size: 1rem; line-height: 1.5; color: #10d1fe; border-radius: 4px; border-left: 4px solid #10d1fe;"><%= group.poolName %>（<%= pTotal %>抽） ▲</div>
+                    <div class="tshJ_L" style="background: rgba(255,255,255,0.05); margin: 6px 0 6px 0; height: 2rem; padding: 4px 15px; font-size: 1rem; line-height: 1.5; color: #10d1fe; border-radius: 4px; border-left: 4px solid #10d1fe;"><span class="pool-name-display" data-official="<%= group.poolName %>" data-site="<%= group.siteName %>"><%= group.poolName %></span>（<%= pTotal %>抽） ▲</div>
                     <div class="collapsible-content open" style="margin-bottom: 0.5rem;">
                       <% group.items.forEach(function(item) { 
                         let sc = starClasses[item.rarity] || 'spIT3K';
@@ -367,7 +373,7 @@
                           <div class="rT1IyY <%= sc %>"></div>
                         </div>
                       </div>
-                      <div class="xWZ6Cb">
+                      <div class="xWZ6Cb pool-name-display" data-official="<%= item.poolName || (item.poolId + '（名稱未顯示）') %>" data-site="<%= item.siteName || item.poolName || (item.poolId + '（名稱未顯示）') %>">
                         <%= item.poolName %><% if (!item.poolName) { %><%= item.poolId %>（名稱未顯示）<% } %>
                       </div>
                       <div class="r9iEWS"><%= item.time %></div>
@@ -404,9 +410,10 @@
                     let currentAllGroup = null;
                     logs.forEach(item => {
                         let currentPoolName = item.poolName || `${item.poolId}（名稱未顯示）`;
+                        let currentSiteName = item.siteName || currentPoolName;
                         let currentPoolId = item.poolId;
                         if (!currentAllGroup || currentAllGroup.poolId !== currentPoolId) {
-                            currentAllGroup = { poolName: currentPoolName, poolId: currentPoolId, items: [] };
+                            currentAllGroup = { poolName: currentPoolName, siteName: currentSiteName, poolId: currentPoolId, items: [] };
                             allGroups.push(currentAllGroup);
                         }
                         currentAllGroup.items.push(item);
@@ -417,7 +424,7 @@
                       let pTotal = pStats['5'] + pStats['4'] + pStats['3'] + pStats['2'];
                   %>
                   <div class="pool-group-wrapper" data-pool="<%= group.poolId %>">
-                    <div class="tshJ_L" style="background: rgba(255,255,255,0.05); margin: 6px 0 2px 0; height: 2rem; padding: 4px 15px; font-size: 1rem; line-height: 1.5; color: #f7ff00; border-radius: 4px; border-left: 4px solid #f7ff00;"><%= group.poolName %>（<%= pTotal %>抽） ▲</div>
+                    <div class="tshJ_L" style="background: rgba(255,255,255,0.05); margin: 6px 0 2px 0; height: 2rem; padding: 4px 15px; font-size: 1rem; line-height: 1.5; color: #f7ff00; border-radius: 4px; border-left: 4px solid #f7ff00;"><span class="pool-name-display" data-official="<%= group.poolName %>" data-site="<%= group.siteName %>"><%= group.poolName %></span>（<%= pTotal %>抽） ▲</div>
                     <div class="collapsible-content open" style="margin-bottom: 0.5rem;">
                       <% group.items.forEach(function(item) { 
                         let sc = starClasses[item.rarity] || 'spIT3K';
@@ -441,7 +448,7 @@
                           <div class="rT1IyY <%= sc %>"></div>
                         </div>
                       </div>
-                      <div class="xWZ6Cb">
+                      <div class="xWZ6Cb pool-name-display" data-official="<%= item.poolName || (item.poolId + '（名稱未顯示）') %>" data-site="<%= item.siteName || item.poolName || (item.poolId + '（名稱未顯示）') %>">
                         <%= item.poolName %><% if (!item.poolName) { %><%= item.poolId %>（名稱未顯示）<% } %>
                       </div>
                       <div class="r9iEWS"><%= item.time %></div>
@@ -658,6 +665,39 @@
                 }
             });
         }
+      });
+      
+      // Handle pool name toggle
+      function setPoolNameMode(mode) {
+          const btnOfficial = document.getElementById('btnOfficialName');
+          const btnSite = document.getElementById('btnSiteName');
+          
+          if (mode === 'official') {
+              btnOfficial.style.background = '#1bd1fe';
+              btnOfficial.style.color = '#0d0d0d';
+              btnOfficial.style.fontWeight = 'bold';
+              
+              btnSite.style.background = 'transparent';
+              btnSite.style.color = '#fff';
+              btnSite.style.fontWeight = 'normal';
+          } else {
+              btnSite.style.background = '#1bd1fe';
+              btnSite.style.color = '#0d0d0d';
+              btnSite.style.fontWeight = 'bold';
+              
+              btnOfficial.style.background = 'transparent';
+              btnOfficial.style.color = '#fff';
+              btnOfficial.style.fontWeight = 'normal';
+          }
+          
+          document.querySelectorAll('.pool-name-display').forEach(el => {
+              el.innerText = el.getAttribute(mode === 'official' ? 'data-official' : 'data-site');
+          });
+      }
+
+      // Initialize the toggle on page load
+      document.addEventListener('DOMContentLoaded', () => {
+          setPoolNameMode('site');
       });
     </script>
     <!-- Global Footer Menu -->
