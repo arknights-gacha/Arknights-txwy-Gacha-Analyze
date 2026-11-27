@@ -17,7 +17,7 @@
 * **Extension Ecosystem**: Fully integrated with the developed Chromium extension "One-Click Token Extractor", perfectly solving the high-barrier process of manually opening F12 developer tools to copy data.
 * **Extension Ecosystem / 擴充功能生態**: 完全整合開發的 Chromium 擴充功能「一鍵截取 Token」，完美解決必須手動開啟 F12 開發者工具複製資料的高門檻流程。
 
-* **Security & Cost Control**: Implements `robots.txt` and `express-rate-limit` to defend against abnormal traffic, and sets the maximum server execution instances (`maxInstances: 3`), ensuring no extra paid quota is consumed under the Blaze billing plan.
+* **Security & Cost Control**: Implements `robots.txt` and `express-rate-limit` to defend against abnormal traffic, and sets the maximum server execution instances (`maxInstances`), ensuring no extra paid quota is consumed under the Blaze billing plan.
 * **Security & Cost Control / 安全與成本控制**: 實裝 `robots.txt`、`express-rate-limit` 防禦異常流量，並設定伺服器最高執行實例 (`maxInstances`)，保障 Blaze 計費方案下不花費任何額外的付費額度。
 
 ---
@@ -73,14 +73,14 @@ If you need to develop or preview locally, Firebase provides a very convenient e
 如果您需要開發或是進行本地預覽，Firebase 提供了非常方便的模擬器功能。
 
 ```bash
-# Ensure you are in the Firebase-arknightsgacha root directory
-# 請確保您位於 Firebase-arknightsgacha 根目錄
+# Ensure you are in the project root directory
+# 請確保您位於專案根目錄
 firebase emulators:start --only functions,hosting
 ```
 
-After startup, open the local URL provided by the terminal in your browser (usually `http://localhost:5000` or `http://127.0.0.1:5000`) to test all connections and rendering results at any time.
+After startup, open the local URL provided by the terminal in your browser (usually `http://localhost:5002` or `http://127.0.0.1:5002`) to test all connections and rendering results at any time.
 
-啟動完畢後，在瀏覽器打開終端機提示的本機網址 (通常為 `http://localhost:5000` 或 `http://127.0.0.1:5000`) 即可隨時測試所有連線與渲染結果。
+啟動完畢後，在瀏覽器打開終端機提示的本機網址 (通常為 `http://localhost:5002` 或 `http://127.0.0.1:5002`) 即可隨時測試所有連線與渲染結果。
 
 ### 4. Deployment / 雲端部署
 
@@ -94,12 +94,17 @@ When all tests are confirmed green, simply run a single command to push the full
 firebase deploy
 ```
 
-If you later only modify the frontend interface (ejs, css) and want to speed up the deployment process, you can add parameters to specify the deployment target.
+To speed up later deployments, you can deploy only the parts you changed. Page templates (`functions/views/*.ejs`) are rendered by Cloud Functions, so changing them requires deploying `functions`; static files under `public/` (such as css) only need `hosting`. If you changed both, deploy both.
 
-若您後續僅修改前端介面 (ejs, css)，想要加速部署流程，您可以加上參數指定部署部位。
+若您後續想加速部署流程，可以只部署有修改的部分。頁面樣板（`functions/views/*.ejs`）是由 Cloud Functions 即時產生的，修改後必須部署 `functions`；`public/` 底下的靜態檔（例如 css）只需部署 `hosting`。兩者都有修改時請一起部署。
 
 ```bash
+# Changed functions/ (including views/*.ejs) / 修改了 functions/（含 views/*.ejs）
+firebase deploy --only functions
+# Changed only public/ (e.g. css) / 只修改了 public/（例如 css）
 firebase deploy --only hosting
+# Changed both / 兩者都有修改
+firebase deploy --only functions,hosting
 ```
 
 ---

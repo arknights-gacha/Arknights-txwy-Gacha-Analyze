@@ -41,7 +41,7 @@
 
 **本地啟動與測試**：
 1.  **安裝依賴**：切換至 `functions/` 目錄並執行 `npm install`。
-2.  **啟動 Firebase 模擬器**：執行 `firebase emulators:start` 啟動本地測試伺服器（通常運行於 `localhost:5000`）。
+2.  **啟動 Firebase 模擬器**：執行 `firebase emulators:start --only functions,hosting` 啟動本地測試伺服器（通常運行於 `localhost:5002`）。
 3.  **部署上線**：確認無誤後，使用 `firebase deploy --only functions,hosting` 進行部署。
 
 **代碼風格**：
@@ -54,9 +54,9 @@
 
 在接手本專案時，請務必注意以下「雷區」與設計限制：
 
-1.  **星級映射邏輯陷阱 (Critical Pitfall - Rarity Mapping)**：
-    *   明日方舟官方 API 回傳的星級格式為文字（例如 `"6星"`, `"5星"`）。
-    *   在 `utils.js` 的 `analyzeLogs` 中，我們使用了一個轉換映射表：`let rarityMap = { '3星': '2', '4星': '3', '5星': '4', '6星': '5' };`
+1.  **星級編碼陷阱 (Critical Pitfall - Rarity Index)**：
+    *   台服官方 API 的 `item.rarity` 是**從 0 起算**的數字（`5` = 6 星、`2` = 3 星）。
+    *   `utils.js` 的 `analyzeLogs` 直接以 `String(item.rarity)` 當 key，不做轉換。（悠星站的 API 回的是 `"6星"` 字串，才需要 `rarityMap` 轉成 `'5'`；台服沒有這段，不要照抄過來。）
     *   **警告**：因此，在統計資料（如 `allCounts`, `lastCounts`）中，**`['5']` 代表的是 6 星幹員**！在維護或修改前端數據渲染時，絕對不要把 `['6']` 當作 6 星，否則會報錯或顯示空白。
 2.  **僅有幹員，沒有武器**：
     *   明日方舟的尋訪**只有幹員**。請勿將終末地的「武庫申領」或「武器/角色分離」邏輯直接套用過來。
