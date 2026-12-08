@@ -9,6 +9,7 @@ const {
     analyzeLogs,
     patchMissingSiteNames
 } = require('./utils');
+const { decodeLogs } = require('./logstore');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -79,14 +80,14 @@ app.get('/', async (req, res) => {
         let logs = [];
         if (logsDoc.exists) {
             const data = logsDoc.data();
-            logs = data.jsonString ? JSON.parse(data.jsonString) : (data.records || []);
+            logs = decodeLogs(data);
         }
         
         // Patch missing siteNames
         const patchResult = await patchMissingSiteNames(logs);
         if (patchResult.isDirty) {
             logs = patchResult.patchedLogs;
-            await db.collection('users').doc(uid).collection('data').doc('logs').set({ jsonString: JSON.stringify(logs) }, { merge: true });
+            await db.collection('users').doc(uid).collection('data').doc('logs').set({ jsonString: JSON.stringify(logs) });
         }
         
         // Analyze logs to plot and interval markup
@@ -144,7 +145,7 @@ app.post('/login', async (req, res) => {
             const logsDoc = await logsDocRef.get();
             if (logsDoc.exists) {
                 const data = logsDoc.data();
-                let existing = data.jsonString ? JSON.parse(data.jsonString) : (data.records || []);
+                let existing = decodeLogs(data);
                 logs = mergeLogs(logs, existing);
             }
             
@@ -232,7 +233,7 @@ app.get('/export', async (req, res) => {
             return res.status(404).send('No logs found.');
         }
         const data = logsDoc.data();
-        const logs = data.jsonString ? JSON.parse(data.jsonString) : (data.records || []);
+        const logs = decodeLogs(data);
         res.setHeader('Content-disposition', `attachment; filename=visit_logs_${uid}.json`);
         res.setHeader('Content-type', 'application/json');
         res.send(JSON.stringify(logs, null, 2));
