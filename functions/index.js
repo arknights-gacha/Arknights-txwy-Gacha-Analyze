@@ -323,4 +323,7 @@ app.post('/api/toggleLock', async (req, res) => {
 });
 
 // Export the Express app as a Firebase Function (HTTP), set region to Taiwan and restrict maxInstances for cost control
-exports.app = onRequest({ region: "asia-east1", invoker: "public", maxInstances: 20, concurrency: 40, memory: "512MiB" }, app);
+// timeoutSeconds 300（預設 60）：cookie 登入在 POST /login 這一個請求裡循序抓完所有分頁，近 90 天紀錄很多的帳號
+// 會超過 60 秒被切斷，紀錄沒有存進去（2026-11 有 3 次，TODO P6-8）。Hosting 仍在 60 秒回 504，使用者會看到錯誤頁，
+// 但 Function 會跑完並寫入，之後用 UID 登入就看得到。根本解法是改成終末地的等待頁（TODO P2-2）。
+exports.app = onRequest({ region: "asia-east1", invoker: "public", maxInstances: 20, concurrency: 40, memory: "512MiB", timeoutSeconds: 300 }, app);

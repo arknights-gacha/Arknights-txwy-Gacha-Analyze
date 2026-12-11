@@ -67,7 +67,10 @@ async function fetchAllLogsSlowly(uid, roleToken = '', userCookie = '') {
         }
         allLogs = allLogs.concat(lst);
         page += 1;
-        await sleep(200);
+        // 2026-12-11 拿掉每頁之間的 sleep(200)（TODO P6-8）：正式站每個請求約 0.17 秒，休息佔了抓取時間約一半，
+        // 近 90 天約 1,600 筆的帳號會撞到 60 秒上限。不休息時一個人約每秒 6 個請求；以開發者帳號從本機用固定速率實測，
+        // 每秒 20 個都正常。Cloud Logging 若出現 HTTP 429／403、非 JSON 的回應或 API code 錯誤，取消下一行的註解即可恢復。
+        // await sleep(200);
     }
     
     for (let item of allLogs) {
