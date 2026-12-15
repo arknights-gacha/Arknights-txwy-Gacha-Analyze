@@ -25,14 +25,15 @@ async function getUid(roleToken = '', userCookie = '') {
     });
     
     const js = response.data;
-    
-    // add a timestamp
-    js.data.lastFetched = Math.floor(Date.now() / 1000);
-    
+
+    // 先檢查 code 再碰 data：官方回錯誤時 data 是 null，先寫 lastFetched 會變成看不懂的 TypeError（TODO P6-6）
     if (js.code !== 0) {
         throw new Error(`API code=${js.code}`);
     }
-    
+
+    // add a timestamp
+    js.data.lastFetched = Math.floor(Date.now() / 1000);
+
     return [js.data.uid, js.data];
 }
 
