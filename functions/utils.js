@@ -237,37 +237,66 @@ function analyzeLogs(logs) {
     };
 }
 
-let gachaTableCache = null;
-let gachaTableLastFetch = 0;
-const GACHA_TABLE_URL = 'https://raw.githubusercontent.com/arkntools/arknights-data-tw-for-maa/main/gacha_table.json';
-const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+// 卡池表：兩份台服資料一起抓、合併成一張。新卡池剛開時，公開的資料表常常還沒收錄，
+// 查不到的紀錄就先不補 siteName（頁面會顯示「名稱未顯示」），等表收錄之後再補。
+const GACHA_TABLE_SOURCES = [
+    // 先列的優先：自動抓取、更新較快
+    'https://raw.githubusercontent.com/ArknightsAssets/ArknightsGamedata/master/tw/gamedata/excel/gacha_table.json',
+    // 2026-11-02 之後沒再更新，留著當備援
+    'https://raw.githubusercontent.com/arkntools/arknights-data-tw-for-maa/main/gacha_table.json',
+];
+const GACHA_TABLE_TTL = 24 * 60 * 60 * 1000;   // 一切正常時，每 24 小時重抓一次
+const GACHA_TABLE_MISS_RETRY = 30 * 60 * 1000; // 抓得到、但表裡沒有某個池（上游還沒收錄）：最快 30 分鐘再抓
+const GACHA_TABLE_FAIL_RETRY = 60 * 1000;      // 抓不到（GitHub 下線、逾時、HTTP 錯誤、格式不對）：最快 1 分鐘再抓
+const GACHA_TABLE_TIMEOUT = 5000;              // 每份的逾時，GitHub 卡住時才不會拖住整個頁面
 
-async function getGachaTable() {
-    const now = Date.now();
-    if (gachaTableCache && (now - gachaTableLastFetch < CACHE_TTL)) {
-        return gachaTableCache;
+// 每份各自記錄；失敗的那份沿用上次成功的內容。只有需要補名稱的頁面請求才會觸發重抓，沒有背景排程
+const gachaTableSources = GACHA_TABLE_SOURCES.map(url => ({ url, dict: null, fetchedAt: 0, attemptAt: 0, failed: false }));
+
+async function fetchGachaTableSource(url) {
+    const response = await axios.get(url, { timeout: GACHA_TABLE_TIMEOUT });
+    const pools = response.data && response.data.gachaPoolClient;
+    // 格式不對或是空表都當成失敗，不可當成「所有池都查不到」快取起來
+    if (!Array.isArray(pools) || pools.length === 0) {
+        throw new Error('gacha_table has no gachaPoolClient');
     }
+    const dict = {};
+    for (const pool of pools) {
+        dict[pool.gachaPoolId] = {
+            name: pool.gachaPoolName || "",
+            rule: pool.gachaRuleType || "",
+            guaranteeName: pool.guaranteeName || ""
+        };
+    }
+    return dict;
+}
+
+async function refreshGachaTableSource(src, now) {
+    src.attemptAt = now;
     try {
-        const response = await axios.get(GACHA_TABLE_URL);
-        const data = response.data;
-        
-        let poolDict = {};
-        if (data && data.gachaPoolClient) {
-            for (let pool of data.gachaPoolClient) {
-                poolDict[pool.gachaPoolId] = {
-                    name: pool.gachaPoolName || "",
-                    rule: pool.gachaRuleType || "",
-                    guaranteeName: pool.guaranteeName || ""
-                };
-            }
-        }
-        gachaTableCache = poolDict;
-        gachaTableLastFetch = now;
-        return poolDict;
+        src.dict = await fetchGachaTableSource(src.url);
+        src.fetchedAt = now;
+        src.failed = false;
     } catch (e) {
-        console.error("Failed to fetch gacha_table:", e);
-        return gachaTableCache || {};
+        src.failed = true;
+        console.error(`Failed to fetch gacha_table (${src.url}):`, e.message);
     }
+}
+
+// force：表裡查不到某個池時傳 true
+async function getGachaTable(force = false) {
+    const now = Date.now();
+    const due = gachaTableSources.filter(src => {
+        if (!force && now - src.fetchedAt < GACHA_TABLE_TTL) return false;
+        return now - src.attemptAt >= (src.failed ? GACHA_TABLE_FAIL_RETRY : GACHA_TABLE_MISS_RETRY);
+    });
+    await Promise.all(due.map(src => refreshGachaTableSource(src, now)));
+    // 同一個池兩份都有時，用先列的那份
+    const merged = {};
+    for (const src of [...gachaTableSources].reverse()) {
+        Object.assign(merged, src.dict || {});
+    }
+    return merged;
 }
 
 function generateSiteName(poolId, rawName, guaranteeName) {
@@ -299,25 +328,22 @@ function generateSiteName(poolId, rawName, guaranteeName) {
 
 async function patchMissingSiteNames(logs) {
     let isDirty = false;
-    let poolDict = null;
+    const missing = logs.filter(log => !log.siteName && log.poolId);
+    if (missing.length === 0) {
+        return { patchedLogs: logs, isDirty };
+    }
 
-    for (let log of logs) {
-        if (!log.siteName) {
-            if (!poolDict) {
-                poolDict = await getGachaTable();
-            }
-            const poolId = log.poolId;
-            if (poolId) {
-                const poolInfo = poolDict[poolId];
-                if (poolInfo) {
-                    log.siteName = generateSiteName(poolId, poolInfo.name, poolInfo.guaranteeName);
-                    isDirty = true;
-                } else {
-                    log.siteName = log.poolName || poolId; 
-                    isDirty = true;
-                }
-            }
-        }
+    let poolDict = await getGachaTable();
+    if (missing.some(log => !poolDict[log.poolId])) {
+        poolDict = await getGachaTable(true);
+    }
+    for (const log of missing) {
+        const poolInfo = poolDict[log.poolId];
+        // 查不到就不補。不可拿 poolName 或 poolId 當備援名稱：補上的 siteName 會跟著整份紀錄寫回資料庫，
+        // 之後只補「沒有 siteName」的紀錄，備援名稱就再也不會被更正（官方 API 近期的 poolName 是空字串，備援會變成 poolId）
+        if (!poolInfo) continue;
+        log.siteName = generateSiteName(log.poolId, poolInfo.name, poolInfo.guaranteeName);
+        isDirty = true;
     }
     return { patchedLogs: logs, isDirty };
 }
