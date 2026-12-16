@@ -220,7 +220,8 @@
               <!-- highlight顯示區 改用 HTML + CSS -->
               <div class="dashboard-panel">
                   <% 
-                    let earliestDate = logs.length > 0 ? logs.reduce((min, p) => p.time < min ? p.time : min, logs[0].time).split(' ')[0] : '近期';
+                    // 由 ts 換算成伺服器時間（P1-9）；沒有任何紀錄帶 ts 時才退回原本拿 time 字串比大小的寫法
+                    let earliestDate = earliestServerDate(logs) || (logs.length > 0 ? logs.reduce((min, p) => p.time < min ? p.time : min, logs[0].time).split(' ')[0] : '近期');
                     let lastCounts = stats.starcountsPool[stats.lastPullId] || { '5': 0, '4': 0, '3': 0, '2': 0 };
                     let lastTotal = lastCounts['5'] + lastCounts['4'] + lastCounts['3'] + lastCounts['2'];
                     let allCounts = stats.starcounts['所有卡池'];
@@ -287,23 +288,12 @@
                       &emsp;&emsp;聯合行動、前路回響、定向甄選，以上卡池之間保底互通。</div>
                     <div>3：中堅尋訪包含：中堅尋訪（輪換）、中堅甄選，以上卡池之間保底互通。</div>
                     <div>4：其他尋訪包含：跨年歡慶、跨年歡慶．中堅、新人特惠、剩餘未列出卡池（理應沒有），以上卡池之間保底不互通。</div>
-                  </div>
-                </div>
-                <div class="KXADwl">
-                  <div class="Ysu7ON"></div>
-                  <span></span><span></span>
-                </div>
-                <div class="ab1yWq">
-                  <div class="wYL2n2 Q25EOd"></div>
-                  <div class="wYL2n2 xW0Sk9"></div>
-                  <div class="wYL2n2 m8kOmo"></div>
-                  <div class="wYL2n2 Mric6f"></div>
-                  <div class="Xo6v7v">
                     <div>5：抽數的計算規則：標準尋訪與中堅尋訪將繼承保底進度累計計算，其餘尋訪依卡池分開計算。</div>
                     <div>6：抓取結果理論上與官網查詢結果一致，可能與遊戲內實際操作存在延遲。</div>
                     <div>7：如果官方的紀錄中有出現卡池欄位為空白的情況，這裡會顯示卡池ID並標注名稱未顯示。</div>
                     <div>8：如果抓取紀錄與官網紀錄存在差異，可重新抓取，若無法解決，可聯繫網站作者或逕行修改json檔案。</div>
                     <div>9：如果官網紀錄與遊戲內實際操作存在差異，請直接聯繫官方客服。</div>
+                    <div>10：時間依伺服器時間顯示。</div>
                   </div>
                 </div>
               </div>
@@ -357,7 +347,7 @@
                     <div class="gX_vOH">
                       <div class="oX8Bos">
                         <div class="h1yWiG"><%= item.charName %></div>
-                        <div class="feiJCc"><%= item.time %></div>
+                        <div class="feiJCc"><%= displayTime(item) %></div>
                       </div>
                       <div class="ORrqqm">
                         <div class="qcP3VO">
@@ -378,7 +368,7 @@
                       <div class="xWZ6Cb pool-name-display" data-official="<%= item.poolName || (item.poolId + '（名稱未顯示）') %>" data-site="<%= item.siteName || item.poolName || (item.poolId + '（名稱未顯示）') %>">
                         <%= item.poolName %><% if (!item.poolName) { %><%= item.poolId %>（名稱未顯示）<% } %>
                       </div>
-                      <div class="r9iEWS"><%= item.time %></div>
+                      <div class="r9iEWS"><%= displayTime(item) %></div>
                     </div>
                       <% }); %>
                     </div>
@@ -434,7 +424,7 @@
                     <div class="gX_vOH">
                       <div class="oX8Bos">
                         <div class="h1yWiG"><%= item.charName %></div>
-                        <div class="feiJCc"><%= item.time %></div>
+                        <div class="feiJCc"><%= displayTime(item) %></div>
                       </div>
                       <div class="ORrqqm">
                         <div class="qcP3VO">
@@ -453,7 +443,7 @@
                       <div class="xWZ6Cb pool-name-display" data-official="<%= item.poolName || (item.poolId + '（名稱未顯示）') %>" data-site="<%= item.siteName || item.poolName || (item.poolId + '（名稱未顯示）') %>">
                         <%= item.poolName %><% if (!item.poolName) { %><%= item.poolId %>（名稱未顯示）<% } %>
                       </div>
-                      <div class="r9iEWS"><%= item.time %></div>
+                      <div class="r9iEWS"><%= displayTime(item) %></div>
                     </div>
                       <% }); %>
                     </div>

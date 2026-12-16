@@ -5,8 +5,8 @@
 * **Modern Serverless Architecture**: Fully migrated from Python/Flask to Node.js/Express, deployed on Firebase Functions (2nd Gen) and Firebase Hosting, providing excellent scalability and extremely low maintenance costs.
 * **Modern Serverless Architecture / 現代化無伺服器架構**: 全面從 Python/Flask 遷移至 Node.js / Express，並部署於 Firebase Functions (2nd Gen) 與 Firebase Hosting，提供極佳的擴展性與極低的維護成本。
 
-* **Database Integration**: Uses Firebase Firestore to securely store user gacha records, bypassing traditional file limiting arrays, allowing dynamic merging and updating across devices.
-* **Database Integration / 資料庫整合**: 使用 Firebase Firestore 安全儲存用戶的抽卡紀錄 (JSON Stringified Array 以突破寫入限制)，不再依賴本地端檔案 I/O，能動態合併與更新跨設備的老紀錄。
+* **Database Integration**: Uses Firebase Firestore to securely store user gacha records (gzip-compressed into a Bytes field to stay under Firestore's 1 MiB document limit), allowing dynamic merging and updating across devices.
+* **Database Integration / 資料庫整合**: 使用 Firebase Firestore 安全儲存用戶的抽卡紀錄（以 gzip 壓縮後存成 Bytes 欄位，避開 Firestore 單一文件 1 MiB 的上限），不再依賴本地端檔案 I/O，能動態合併與更新跨設備的老紀錄。
 
 * **Dynamic Frontend**: Utilizes the EJS template engine and completely upgrades the original backend-generated Python Matplotlib pie charts to real-time frontend rendering with Chart.js, supporting responsive layouts for both mobile and desktop.
 * **Dynamic Frontend / 動態前端介面**: 採用 EJS 模板引擎，並將原先後端生成的 Python Matplotlib 圓餅圖，全面升級為前端即時渲染的 Chart.js，支援手機與電腦的響應式 (Responsive) 排版。
@@ -106,6 +106,31 @@ firebase deploy --only hosting
 # Changed both / 兩者都有修改
 firebase deploy --only functions,hosting
 ```
+
+---
+
+## Data Format / 資料格式
+
+Exported files (`/export`) and the "Upload JSON" login use the same format: a JSON array with one object per pull, newest first.
+匯出檔（`/export`）和「上傳 JSON」登入使用同一種格式：一個 JSON 陣列，每一抽一個物件，新的在前。
+
+| Field / 欄位 | Type / 型別 | Meaning / 說明 |
+|---|---|---|
+| `ts` | number | Pull time in Unix seconds. **This is the authoritative time.** / 抽取時間，Unix 秒。**時間以這個欄位為準** |
+| `time` | string | `YYYY/MM/DD HH:mm:ss` in UTC, for readability only / 方便閱讀的字串，UTC |
+| `charId` | string | Operator ID, e.g. `char_002_amiya` / 幹員 ID |
+| `charName` | string | Operator name / 幹員名稱 |
+| `rarity` | number | Zero-based: `5` = 6★, `4` = 5★, `3` = 4★, `2` = 3★ / 從 0 起算：`5` 是 6 星、`4` 是 5 星、`3` 是 4 星、`2` 是 3 星 |
+| `isNew` | boolean | Obtained for the first time / 是否首次獲得 |
+| `poolId` | string | Banner ID / 卡池 ID |
+| `poolName` | string | Banner name returned by the official API; may be empty for recent banners / 官方 API 回傳的卡池名稱，近期的卡池可能是空字串 |
+| `siteName` | string | Banner name used by this site; added by the site and may be missing / 本站使用的卡池名稱，由網站補上，可能沒有這個欄位 |
+
+* The page shows each pull's time converted from `ts` to server time (UTC+8). The export recomputes `time` from `ts` in UTC, so it is 8 hours behind the page.
+* 頁面上的時間由 `ts` 換算成伺服器時間（UTC+8）。匯出檔的 `time` 由 `ts` 重算成 UTC，所以比頁面上的時間少 8 小時。
+
+* Older records may still store a `time` string in another time zone. The page and the export do not read it; they always use `ts`. When uploading, include `ts`; a record without it is shown with its `time` string as-is.
+* 較舊的紀錄，資料庫裡的 `time` 字串可能是其他時區。頁面和匯出都不讀它，一律以 `ts` 為準。上傳時請帶 `ts`；沒有 `ts` 的紀錄會照原樣顯示 `time` 字串。
 
 ---
 

@@ -2,15 +2,50 @@ const axios = require('axios');
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-function formatDateTime(timestamp) {
-    const date = new Date(timestamp * 1000);
-    const yr = date.getFullYear();
-    const mo = String(date.getMonth() + 1).padStart(2, '0');
-    const da = String(date.getDate()).padStart(2, '0');
-    const hr = String(date.getHours()).padStart(2, '0');
-    const mi = String(date.getMinutes()).padStart(2, '0');
-    const se = String(date.getSeconds()).padStart(2, '0');
+// 時間戳（秒）→ `YYYY/MM/DD HH:mm:ss`，依固定的 UTC 位移計算。
+// 一律用 getUTC*：getHours() 等本地時間函式會跟著執行環境的時區變，Cloud Functions 和本機模擬器都是 UTC。
+function formatWithOffset(timestamp, offsetHours) {
+    const date = new Date((Number(timestamp) + offsetHours * 3600) * 1000);
+    const yr = date.getUTCFullYear();
+    const mo = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const da = String(date.getUTCDate()).padStart(2, '0');
+    const hr = String(date.getUTCHours()).padStart(2, '0');
+    const mi = String(date.getUTCMinutes()).padStart(2, '0');
+    const se = String(date.getUTCSeconds()).padStart(2, '0');
     return `${yr}/${mo}/${da} ${hr}:${mi}:${se}`;
+}
+
+// 存進資料庫、匯出檔裡的 time：一律 UTC。頁面不讀它，改由 ts 換算（formatServerTime）
+function formatDateTime(timestamp) {
+    return formatWithOffset(timestamp, 0);
+}
+
+// 頁面顯示用：台服的伺服器時間是 UTC+8（台灣沒有日光節約時間）
+function formatServerTime(timestamp) {
+    return formatWithOffset(timestamp, 8);
+}
+
+function hasTs(item) {
+    return item.ts !== undefined && item.ts !== null && item.ts !== '' && Number.isFinite(Number(item.ts));
+}
+
+// 頁面上一筆紀錄的時間：有 ts 就換算成伺服器時間；沒有才退回存下的字串（例如上傳的舊格式紀錄）
+function displayTime(item) {
+    return hasTs(item) ? formatServerTime(item.ts) : item.time;
+}
+
+// 「自 YYYY/MM/DD 起」：最早的 ts 換算成伺服器時間的日期。沒有任何紀錄帶 ts 時回傳 null，由樣板退回原本的寫法
+function earliestServerDate(logs) {
+    let min = Infinity;
+    for (const item of logs) {
+        if (hasTs(item)) min = Math.min(min, Number(item.ts));
+    }
+    return min === Infinity ? null : formatServerTime(min).split(' ')[0];
+}
+
+// 匯出檔：有 ts 的紀錄，time 一律由 ts 重算成 UTC。資料庫裡改版前的舊字串可能是別的時區；只改輸出，不動資料庫
+function withUtcTime(logs) {
+    return logs.map(item => hasTs(item) ? { ...item, time: formatDateTime(item.ts) } : item);
 }
 
 async function getUid(roleToken = '', userCookie = '') {
@@ -371,5 +406,8 @@ module.exports = {
     fetchAllLogsSlowly,
     mergeLogs,
     analyzeLogs,
-    patchMissingSiteNames
+    patchMissingSiteNames,
+    displayTime,
+    earliestServerDate,
+    withUtcTime
 };

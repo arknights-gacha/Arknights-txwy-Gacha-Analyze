@@ -7,7 +7,10 @@ const {
     fetchAllLogsSlowly, 
     mergeLogs, 
     analyzeLogs,
-    patchMissingSiteNames
+    patchMissingSiteNames,
+    displayTime,
+    earliestServerDate,
+    withUtcTime
 } = require('./utils');
 const { decodeLogs, encodeLogs } = require('./logstore');
 
@@ -98,7 +101,9 @@ app.get('/', async (req, res) => {
             stats: analyzed,
             nickname: nickname,
             uid: uid,
-            isLocked: !!info.Lock
+            isLocked: !!info.Lock,
+            displayTime: displayTime,
+            earliestServerDate: earliestServerDate
         });
     } catch (e) {
         console.error(e);
@@ -235,7 +240,7 @@ app.get('/export', async (req, res) => {
         const logs = decodeLogs(data);
         res.setHeader('Content-disposition', `attachment; filename=visit_logs_${uid}.json`);
         res.setHeader('Content-type', 'application/json');
-        res.send(JSON.stringify(logs, null, 2));
+        res.send(JSON.stringify(withUtcTime(logs), null, 2));
     } catch (e) {
         console.error(e);
         res.status(500).send('Internal Server Error');
