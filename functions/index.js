@@ -9,7 +9,7 @@ const {
     analyzeLogs,
     patchMissingSiteNames
 } = require('./utils');
-const { decodeLogs } = require('./logstore');
+const { decodeLogs, encodeLogs } = require('./logstore');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -87,7 +87,7 @@ app.get('/', async (req, res) => {
         const patchResult = await patchMissingSiteNames(logs);
         if (patchResult.isDirty) {
             logs = patchResult.patchedLogs;
-            await db.collection('users').doc(uid).collection('data').doc('logs').set({ jsonString: JSON.stringify(logs) });
+            await db.collection('users').doc(uid).collection('data').doc('logs').set(encodeLogs(logs));
         }
         
         // Analyze logs to plot and interval markup
@@ -152,9 +152,8 @@ app.post('/login', async (req, res) => {
             // Save to Firestore
             await userDocRef.set({ info: infoData }, { merge: true });
             
-            // For large logs, they shouldn't exceed 1MB in a single document representing roughly 10k pulls.
-            // Using JSON.stringify bypasses Firestore's massive per-object array overhead.
-            await logsDocRef.set({ jsonString: JSON.stringify(logs) });
+            // 壓縮後存成 Bytes，格式與上限見 logstore.js（P6-3）
+            await logsDocRef.set(encodeLogs(logs));
             
             res.cookie('__session', { uid: uid, authUid: authUid }, { signed: true, httpOnly: true });
             return res.redirect('/');
@@ -191,7 +190,7 @@ app.post('/login', async (req, res) => {
                 }
                 
                 const logsDocRef = userDocRef.collection('data').doc('logs');
-                await logsDocRef.set({ jsonString: JSON.stringify(logs) });
+                await logsDocRef.set(encodeLogs(logs));
                 
                 res.cookie('__session', { uid: uid, authUid: null }, { signed: true, httpOnly: true });
                 return res.redirect('/');
@@ -266,7 +265,7 @@ app.post('/login_locked', async (req, res) => {
         
         if (method === 'upload' && logs) {
             const logsDocRef = userDocRef.collection('data').doc('logs');
-            await logsDocRef.set({ jsonString: JSON.stringify(logs) });
+            await logsDocRef.set(encodeLogs(logs));
         }
         
         res.cookie('__session', { uid: uid, authUid: authUid }, { signed: true, httpOnly: true });

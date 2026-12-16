@@ -19,6 +19,7 @@
 *   已完成全面 SEO 優化（於全域注入 Canonical URL 以解決 `web.app` 與 `firebaseapp.com` 重複索引問題、更新 Login 頁面 Meta 內容）。
 *   具備全域的 Footer Menu（懸浮選單），統一導覽體驗。
 *   **（2026-12-11）抓取節流與逾時**：每頁之間的 `sleep(200)` 拿掉；Function 的 `timeoutSeconds` 從預設 60 秒提高到 300 秒（見下方「防爬蟲與併發限制」）。紀錄很多的帳號仍可能超過 Hosting 的 60 秒而看到 504，但紀錄會存進去。
+*   **（2026-12-16）P6-3 紀錄壓縮**：`data/logs` 改存 gzip 壓縮後的 `jsonGzip`（Bytes），避開 Firestore 單一文件 1 MiB 的上限。讀寫都經過 `functions/logstore.js`，仍讀得懂舊的 `jsonString`、`records`，舊文件在下次寫入時才轉換。三站的 `logstore.js` 必須完全相同。上線後要退版只能 revert 這次的提交，不能退到讀取相容的 `393d037` 以前，否則讀不到壓縮過的文件，下次寫入還會蓋掉舊紀錄。
 
 ---
 

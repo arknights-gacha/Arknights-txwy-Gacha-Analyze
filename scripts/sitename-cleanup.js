@@ -120,10 +120,12 @@ async function* allLogsDocs() {
         stats.affectedDocs++;
         stats.affectedRecords += bad;
         if (!APPLY) continue;
-        if (f.jsonGzip) { stats.skippedGzip++; continue; } // 台服還沒做壓縮寫入，不應該出現；出現就跳過、回報
+        // 只改 jsonString 文件。這支在 2026-12-16 台服改成壓縮寫入（P6-3 第二階段）之前就執行完了，
+        // 之後轉成 jsonGzip 的文件跳過、回報，不在這裡處理
+        if (f.jsonGzip) { stats.skippedGzip++; continue; }
 
         for (const r of logs) if (badReason(r)) delete r.siteName;
-        // 和 functions/index.js 補 siteName 時的寫法相同：整份存成 jsonString，舊格式的欄位一起刪掉
+        // 和壓縮寫入以前的 functions/index.js 補 siteName 時的寫法相同：整份存成 jsonString，舊格式的欄位一起刪掉
         const params = new URLSearchParams();
         for (const p of ['jsonString', 'records', 'jsonGzip']) params.append('updateMask.fieldPaths', p);
         params.append('currentDocument.updateTime', doc.updateTime);
