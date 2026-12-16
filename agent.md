@@ -20,6 +20,7 @@
 *   具備全域的 Footer Menu（懸浮選單），統一導覽體驗。
 *   **（2026-12-11）抓取節流與逾時**：每頁之間的 `sleep(200)` 拿掉；Function 的 `timeoutSeconds` 從預設 60 秒提高到 300 秒（見下方「防爬蟲與併發限制」）。紀錄很多的帳號仍可能超過 Hosting 的 60 秒而看到 504，但紀錄會存進去。
 *   **（2026-12-16）P6-3 紀錄壓縮**：`data/logs` 改存 gzip 壓縮後的 `jsonGzip`（Bytes），避開 Firestore 單一文件 1 MiB 的上限。讀寫都經過 `functions/logstore.js`，仍讀得懂舊的 `jsonString`、`records`，舊文件在下次寫入時才轉換。三站的 `logstore.js` 必須完全相同。上線後要退版只能 revert 這次的提交，不能退到讀取相容的 `393d037` 以前，否則讀不到壓縮過的文件，下次寫入還會蓋掉舊紀錄。
+*   **（2026-12-16）P1-9 時間顯示與公告框**：頁面上的時間改由 `ts` 換算成伺服器時間（UTC+8），統計資訊的注意事項第 10 條註明；存進資料庫和 `/export` 匯出的 `time` 一律是 UTC（`formatDateTime` 只用 `getUTC*`），欄位定義見 README 的「Data Format / 資料格式」。Function 和本機模擬器都跑在 UTC，不要用 `getHours()` 等本地時間函式產生給人看的時間。公告框（`.x82bAA .ab1yWq`）改由 CSS 補丁 `diff.txt` 跟著內容長高：一個區塊用一個框就好，不要再為了框高把內容切成好幾個框；要改官方 CSS 時改 `diff.txt`（`asset_download.sh` 會套用它），不要只改不進版控的 `public/css/your.css`。
 
 ---
 
