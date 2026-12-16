@@ -4,8 +4,10 @@
  *
  * 舊版的 patchMissingSiteNames 在卡池表查不到某個池時，會拿 poolName 或 poolId 當備援名稱寫回資料庫，
  * 而官方 API 近期的 poolName 是空字串，所以 siteName 變成像 `LINKAGE_TC_42_0_8` 這樣的 poolId，
- * 而且之後永遠不會被更正。這支找出 siteName 含有 `_TC_` 的紀錄，只刪掉那幾筆的 siteName 欄位；
- * 新版程式會在卡池表收錄該池之後重新補上正式名稱。
+ * 而且之後永遠不會被更正。這支只刪掉下面兩種紀錄的 siteName 欄位，新版程式會重新補上正確的名稱：
+ *   1. siteName 含有 `_TC_`（被寫成 poolId）：卡池表收錄該池之後補上正式名稱
+ *   2. 新人池（poolId 以 `BOOT_` 開頭）的 siteName 不是「新人特惠尋訪」：新人池不在卡池表裡，舊版寫入的是 poolName；
+ *      新版有固定規則，玩家下次打開統計頁就會補上「新人特惠尋訪」
  *
  * ⚠️ 要先部署新版的 functions 再跑 --apply。舊版還在線上時刪掉，玩家下次打開統計頁又會被寫回備援名稱。
  *
@@ -26,7 +28,14 @@ const ROOT = `projects/${PROJECT}/databases/(default)/documents`;
 const API = 'https://firestore.googleapis.com/v1';
 const PAGE = 25;
 const APPLY = process.argv.includes('--apply');
-const isBad = (siteName) => typeof siteName === 'string' && siteName.includes('_TC_');
+const BOOT_SITE_NAME = '新人特惠尋訪'; // 和 functions/utils.js 的 fixedSiteName 一致
+// 回傳要刪的原因，不用刪就回傳 null
+function badReason(r) {
+    if (typeof r.siteName !== 'string') return null;
+    if (r.siteName.includes('_TC_')) return 'poolId';
+    if (typeof r.poolId === 'string' && r.poolId.startsWith('BOOT_') && r.siteName !== BOOT_SITE_NAME) return 'boot';
+    return null;
+}
 
 function token() {
     return execFileSync('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8' }).trim();
@@ -78,7 +87,7 @@ async function* allLogsDocs() {
 (async () => {
     console.log(APPLY ? '模式：--apply（會寫入）' : '模式：只檢查（不寫入）');
     const stats = { docs: 0, records: 0, affectedDocs: 0, affectedRecords: 0, written: 0, conflicts: 0, skippedGzip: 0, unreadable: 0 };
-    const byPool = {};
+    const byPool = { poolId: {}, boot: {} };
     const poolNameLike = {}; // 參考用：siteName 等於非空的 poolName，可能是更早的備援，不處理
 
     for await (const doc of allLogsDocs()) {
@@ -99,9 +108,10 @@ async function* allLogsDocs() {
         stats.records += logs.length;
         let bad = 0;
         for (const r of logs) {
-            if (isBad(r.siteName)) {
+            const reason = badReason(r);
+            if (reason) {
                 bad++;
-                byPool[r.poolId] = (byPool[r.poolId] || 0) + 1;
+                byPool[reason][r.poolId] = (byPool[reason][r.poolId] || 0) + 1;
             } else if (r.siteName && r.poolName && r.siteName === r.poolName) {
                 poolNameLike[r.poolId] = (poolNameLike[r.poolId] || 0) + 1;
             }
@@ -112,7 +122,7 @@ async function* allLogsDocs() {
         if (!APPLY) continue;
         if (f.jsonGzip) { stats.skippedGzip++; continue; } // 台服還沒做壓縮寫入，不應該出現；出現就跳過、回報
 
-        for (const r of logs) if (isBad(r.siteName)) delete r.siteName;
+        for (const r of logs) if (badReason(r)) delete r.siteName;
         // 和 functions/index.js 補 siteName 時的寫法相同：整份存成 jsonString，舊格式的欄位一起刪掉
         const params = new URLSearchParams();
         for (const p of ['jsonString', 'records', 'jsonGzip']) params.append('updateMask.fieldPaths', p);
@@ -124,7 +134,8 @@ async function* allLogsDocs() {
     }
 
     console.log('\n結果：', JSON.stringify(stats));
-    console.log('siteName 含 _TC_ 的紀錄（依 poolId）：', JSON.stringify(byPool));
+    console.log('siteName 含 _TC_ 的紀錄（依 poolId）：', JSON.stringify(byPool.poolId));
+    console.log('新人池 siteName 不是「新人特惠尋訪」的紀錄（依 poolId）：', JSON.stringify(byPool.boot));
     console.log('參考：siteName 等於非空 poolName 的紀錄（依 poolId，不處理）：', JSON.stringify(poolNameLike));
     if (APPLY && stats.conflicts) console.log(`有 ${stats.conflicts} 份在掃描後被改過而跳過，請再跑一次 --apply`);
 })().catch(e => { console.error(e.message); process.exit(1); });

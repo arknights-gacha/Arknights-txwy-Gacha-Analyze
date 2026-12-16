@@ -299,7 +299,15 @@ async function getGachaTable(force = false) {
     return merged;
 }
 
+// 不必查卡池表、名稱固定的池。新人池（BOOT_0_1_1 等）不在任何一份卡池表裡，只能這樣命名
+function fixedSiteName(poolId) {
+    if (poolId.startsWith("BOOT_")) return "新人特惠尋訪";
+    return null;
+}
+
 function generateSiteName(poolId, rawName, guaranteeName) {
+    const fixed = fixedSiteName(poolId);
+    if (fixed) return fixed;
     if (poolId.startsWith("NORM_TC_") || poolId.startsWith("DOUBLE_TC_")) {
         if (rawName !== "適合多種場合的強力幹員") {
             if (rawName === "聯合行動") return "聯合行動（四UP池）";
@@ -321,14 +329,23 @@ function generateSiteName(poolId, rawName, guaranteeName) {
     if (poolId.startsWith("ATTAIN_TC_") || poolId.startsWith("CLASSIC_ATTAIN_TC_")) {
         return `${rawName}（必NEW池）`;
     }
-    if (poolId === "BOOT_") return "新人特惠尋訪";
     
     return guaranteeName ? `${guaranteeName}-${rawName}` : rawName;
 }
 
 async function patchMissingSiteNames(logs) {
     let isDirty = false;
-    const missing = logs.filter(log => !log.siteName && log.poolId);
+    const missing = [];
+    for (const log of logs) {
+        if (log.siteName || !log.poolId) continue;
+        const fixed = fixedSiteName(log.poolId);
+        if (fixed) {
+            log.siteName = fixed;
+            isDirty = true;
+        } else {
+            missing.push(log);
+        }
+    }
     if (missing.length === 0) {
         return { patchedLogs: logs, isDirty };
     }
