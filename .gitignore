@@ -2,6 +2,8 @@
 
 # Copyright item
 public/*
+# robots.txt is our own config, not an official asset, so it is tracked
+!public/robots.txt
 
 # Logs
 logs

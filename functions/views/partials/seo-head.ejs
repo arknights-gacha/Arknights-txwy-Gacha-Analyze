@@ -1,0 +1,25 @@
+<%
+  // 各頁共用的 SEO head。需要 `page`：''（統計頁）、'login' 或 'privacy'，由每個 res.render() 傳入。
+  // canonical、og:url 是每頁各自的網址；JSON-LD 的 WebSite 描述整個網站，url 固定是首頁。
+  // origin 一律來自 index.js 的 CANONICAL_ORIGIN，不用 req.get('host')。
+  const pageUrl = origin + '/' + page;
+  const description = '明日方舟繁中服（台服）尋訪紀錄分析工具，支持紀錄匯入、匯出、統計、圖表分析等功能';
+%>
+    <meta name="google-site-verification" content="-r9-42OaiijcNFEbHg0HM3QdyfWyt6R-rEErIIRceak" />
+    <meta name="keywords" content="Arknights, 明日方舟, 抽卡, 尋訪, 繁中服, 台服, 尋訪紀錄, 紀錄分析">
+    <meta name="description" content="<%= description %>">
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="明日方舟繁中服尋訪紀錄分析" />
+    <meta property="og:url" content="<%= pageUrl %>" />
+    <meta property="og:description" content="<%= description %>" />
+    <meta property="og:locale" content="zh_TW" />
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "明日方舟繁中服尋訪紀錄分析",
+      "alternateName": "Arknights TW Gacha Analyzer",
+      "url": "<%= origin %>/"
+    }
+    </script>
+    <link rel="canonical" href="<%= pageUrl %>" />

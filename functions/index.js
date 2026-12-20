@@ -37,11 +37,36 @@ app.use(express.urlencoded({ limit: '10mb', extended: true }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, '../public'))); // Serving CSS logic
 
-// Set canonical URL for SEO indexing
+// 對外宣告站台身分的網址（canonical、og:url、JSON-LD、sitemap.xml）一律用這個常數，不用 req.get('host')：
+// Firebase Hosting 把請求轉給 Function 之前，會把 Host 改寫成 Cloud Run 的網址。
+// 網域寫死也順便避免 web.app 和 firebaseapp.com 被當成兩個網站重複索引。
+const CANONICAL_ORIGIN = 'https://arknights-txwy-gacha.web.app';
 app.use((req, res, next) => {
-    let path = req.originalUrl.split('?')[0]; // Ignore query strings for canonical purposes
-    res.locals.canonicalUrl = `https://arknights-txwy-gacha.web.app${path}`;
+    res.locals.origin = CANONICAL_ORIGIN;
+    // 安全網：partials/seo-head.ejs 會用到 page，漏傳時不要整頁 500（res.render() 傳的值會蓋過這裡）。
+    // 漏傳時 canonical 會指到首頁，所以新增 render 時仍要明確傳 page
+    res.locals.page = '';
     next();
+});
+
+// 只列爬蟲看得到的頁面：/ 對沒登入的訪客會 302 到 /login
+app.get('/sitemap.xml', (req, res) => {
+    const pages = [
+        { path: '/login', changefreq: 'weekly', priority: '1.0' },
+        { path: '/privacy', changefreq: 'yearly', priority: '0.3' },
+    ];
+    const entries = pages.map(p => `  <url>
+    <loc>${CANONICAL_ORIGIN}${p.path}</loc>
+    <changefreq>${p.changefreq}</changefreq>
+    <priority>${p.priority}</priority>
+  </url>`);
+    res.set('Content-Type', 'application/xml; charset=utf-8');
+    res.set('Cache-Control', 'public, max-age=3600'); // 讓 Hosting 的 CDN 快取，不用每次被爬都叫醒 Function
+    res.send(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${entries.join('\n')}
+</urlset>
+`);
 });
 
 // Basic session using a cookie (cookie-parser and basic token can be better, but we will use a simple UID cookie for this example app to replace Flask Session)
@@ -103,20 +128,21 @@ app.get('/', async (req, res) => {
             uid: uid,
             isLocked: !!info.Lock,
             displayTime: displayTime,
-            earliestServerDate: earliestServerDate
+            earliestServerDate: earliestServerDate,
+            page: ''
         });
     } catch (e) {
         console.error(e);
-        res.render('login', { flash: '加載錯誤，請重新登入' });
+        res.render('login', { flash: '加載錯誤，請重新登入', page: 'login' });
     }
 });
 
 app.get('/login', (req, res) => {
-    res.render('login', { flash: null });
+    res.render('login', { flash: null, page: 'login' });
 });
 
 app.get('/privacy', (req, res) => {
-    res.render('privacy');
+    res.render('privacy', { page: 'privacy' });
 });
 
 app.post('/login', async (req, res) => {
@@ -173,7 +199,7 @@ app.post('/login', async (req, res) => {
                 res.cookie('__session', { uid: uid, authUid: null }, { signed: true, httpOnly: true });
                 return res.redirect('/');
             } else {
-                return res.render('login', { flash: '找不到該 ID 的紀錄' });
+                return res.render('login', { flash: '找不到該 ID 的紀錄', page: 'login' });
             }
         } else if (method === 'upload') {
             const uid = req.body.uid;
@@ -205,7 +231,7 @@ app.post('/login', async (req, res) => {
         }
     } catch (e) {
         console.error(e);
-        return res.render('login', { flash: e.toString() });
+        return res.render('login', { flash: e.toString(), page: 'login' });
     }
 });
 

@@ -2,9 +2,6 @@
 <html lang="zh-Hant">
 
 <head>
-  <meta name="google-site-verification" content="-r9-42OaiijcNFEbHg0HM3QdyfWyt6R-rEErIIRceak" />
-  <meta name="keywords" content="Arknights, 明日方舟, 抽卡, 尋訪, 繁中服, 台服, 尋訪紀錄, 紀錄分析">
-  <meta name="description" content="明日方舟繁中服（台服）尋訪紀錄分析工具，支持紀錄匯入、匯出、統計、圖表分析等功能">
   <meta charset="utf-8" />
   <meta http-equiv="pragma" content="no-cache" />
   <meta http-equiv="cache-control" content="no-cache" />
@@ -12,19 +9,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="no-referrer">
   <title>登入頁 - 明日方舟繁中服尋訪紀錄分析</title>
-  <meta property="og:site_name" content="明日方舟繁中服尋訪紀錄分析" />
-  <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      "name": "明日方舟繁中服尋訪紀錄分析",
-      "alternateName": "Arknights TW Gacha Analyzer",
-      "url": "https://arknights-txwy-gacha.web.app/"
-    }
-    </script>
-  <% if (typeof canonicalUrl !=='undefined' ) { %>
-    <link rel="canonical" href="<%= canonicalUrl %>" />
-    <% } %>
+<%- include('partials/seo-head', { page: page }) %>
       <link rel="icon" type="image/png" href="/favicon.png" />
       <link rel="stylesheet" href="/css/your.css" />
       <style>

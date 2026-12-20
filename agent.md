@@ -16,7 +16,7 @@
 *   **輔助工具**：Chromium 擴充功能，負責從官方網頁中安全提取登入憑證 (Cookie 與 localStorage)。
 
 **當前系統最新狀態**：
-*   已完成全面 SEO 優化（於全域注入 Canonical URL 以解決 `web.app` 與 `firebaseapp.com` 重複索引問題、更新 Login 頁面 Meta 內容）。
+*   **（2026-12-20）P2-1 SEO**：各頁共用 `functions/views/partials/seo-head.ejs`（description、Open Graph、JSON-LD、canonical）。網址一律來自 `index.js` 的 `CANONICAL_ORIGIN`（網域寫死，避免 `web.app` 與 `firebaseapp.com` 被重複索引）；canonical、`og:url` 是每頁各自的網址，JSON-LD `WebSite` 描述整個網站，`url` 固定是首頁。另有 `/sitemap.xml`（只列 `/login`、`/privacy`）和進版控的 `public/robots.txt`；`/favicon.ico` 由 Hosting 直接 301 到 `/favicon.png`（`firebase.json` 的 `redirects`）。
 *   具備全域的 Footer Menu（懸浮選單），統一導覽體驗。
 *   **（2026-12-11）抓取節流與逾時**：每頁之間的 `sleep(200)` 拿掉；Function 的 `timeoutSeconds` 從預設 60 秒提高到 300 秒（見下方「防爬蟲與併發限制」）。紀錄很多的帳號仍可能超過 Hosting 的 60 秒而看到 504，但紀錄會存進去。
 *   **（2026-12-16）P6-3 紀錄壓縮**：`data/logs` 改存 gzip 壓縮後的 `jsonGzip`（Bytes），避開 Firestore 單一文件 1 MiB 的上限。讀寫都經過 `functions/logstore.js`，仍讀得懂舊的 `jsonString`、`records`，舊文件在下次寫入時才轉換。三站的 `logstore.js` 必須完全相同。上線後要退版只能 revert 這次的提交，不能退到讀取相容的 `393d037` 以前，否則讀不到壓縮過的文件，下次寫入還會蓋掉舊紀錄。
@@ -27,12 +27,13 @@
 ## 🏗️ 2. Architecture & Core Concepts (架構與核心概念)
 
 ### 核心目錄與職責
-*   `functions/index.js`：應用的進入點。負責初始化 Express、定義所有 API 路由 (`/login`, `/privacy`, `/api/log` 等)、處理跨域 (CORS) 以及中介軟體 (Middleware，如 SEO Canonical URL)。
+*   `functions/index.js`：應用的進入點。負責初始化 Express、定義所有 API 路由 (`/login`, `/privacy`, `/api/log` 等)、處理跨域 (CORS) 以及中介軟體 (Middleware，如設定 SEO 用的 `origin`、`page`)。
 *   `functions/utils.js`：核心業務邏輯的重鎮。包含向官方 API 發送請求的抓取邏輯，以及最關鍵的 `analyzeLogs`（負責將原始資料進行清洗、計算保底、分類卡池）。
 *   `functions/views/`：
     *   `login.ejs`：Landing Page，負責引導使用者安裝擴充功能或進行登入，包含完整的工具介紹與 SEO 內容。
     *   `index.ejs`：資料展示的儀表板 (Dashboard)。負責渲染總覽數據與近期出金。
     *   `privacy.ejs`：隱私權政策聲明頁面。
+    *   `partials/seo-head.ejs`：各頁共用的 SEO head（見第 4 節第 5 點）。
 
 ### 核心架構決策 (Architecture Decisions)
 1.  **無狀態架構與隱私優先**：使用者的憑證（Tokens、Cookies）僅在記憶體中短暫停留，用於向官方發起代理請求後即銷毀，實作「用完即棄」。
@@ -69,3 +70,10 @@
     *   **請勿**改成並行請求（例如用 `Promise.all` 同時抓多頁）：頻率會成倍上升，也沒有實測過。
 4.  **跨專案注意事項 (Cross-Project Awareness)**：
     *   如果您同時維護 `Firebase-endfieldgacha` (終末地)，請隨時意識到兩者的星級判定邏輯（0-indexed 映射 vs 數字原生星級）與卡池結構完全不同，切勿盲目複製貼上核心運算邏輯。
+5.  **[CRITICAL] 每個 render `login`、`privacy`、`index` 的 `res.render()` 都要傳 `page`**：
+    *   `partials/seo-head.ejs` 用 `page`（`''` 統計頁／`'login'`／`'privacy'`）組出 canonical 和 `og:url`。中介軟體已設 `res.locals.page = ''` 當安全網（render 傳的值會蓋過它），漏傳不會 500，但 canonical 會指到首頁，所以新增 render 時仍要明確傳值。`auth_prompt.ejs` 不 include partial，不用傳。
+    *   對外宣告站台身分的網址一律用 `CANONICAL_ORIGIN`，不要用 `req.get('host')`：Firebase Hosting 把請求轉給 Function 之前，會把 `Host` 改寫成 Cloud Run 的網址。本機模擬器會原樣傳遞 `Host`，所以本機看不出這個問題。
+    *   新增爬蟲看得到的頁面時，head 要 include `partials/seo-head`，也要加進 `/sitemap.xml`。
+6.  **每一頁的 `<head>` 都要有 `<link rel="icon" type="image/png" href="/favicon.png" />`，新增頁面也一樣**：
+    *   沒宣告的頁面，瀏覽器會去要 `/favicon.ico`。`firebase.json` 讓 Hosting 把它 301 到 `/favicon.png`，不會叫醒 Function，但多一次轉址；有宣告就直接拿到。
+    *   `public/favicon.png` 不進版控，hosting 的 `predeploy` 會檢查它存在（見 README 的部署段落）。
