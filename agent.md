@@ -38,6 +38,9 @@
 ### 核心架構決策 (Architecture Decisions)
 1.  **無狀態架構與隱私優先**：使用者的憑證（Tokens、Cookies）僅在記憶體中短暫停留，用於向官方發起代理請求後即銷毀，實作「用完即棄」。
 2.  **UID 識別 (UID-based Indexing)**：明日方舟的資料庫索引與快取機制使用玩家的遊戲內 `uid` 作為唯一識別碼（與終末地的 `roleId` 不同）。
+3.  **幹員頭像的備援**：`functions/views/index.ejs` 的頭像主圖床是台服官方 CDN（`ak-tw.hg-cdn.com`）。每個頭像 `<img>` 另外帶 `data-fallback`，指向社群素材庫 `yuanyan3060/ArknightsGameResource` 經 jsDelivr 的同名檔案（`avatar/<charId>.png`），載入失敗時由固定的 `onerror` 換過去。台服紀錄只會有台服的幹員，所以這在台服站只防 CDN 故障；悠星站共用同一套寫法，英日服先出、台服還沒有的幹員會實際用到。
+    *   **[CRITICAL] 不要把網址或 `charId` 寫進 `onerror` 的 JavaScript 字串**：`<%= %>` 把 `'` 跳脫成 `&#39;`，但瀏覽器會先把屬性解碼回 `'` 才執行，上傳的紀錄可以藉 `charId` 注入程式碼。網址只放在 `data-fallback`，`onerror` 保持固定內容。
+    *   這個素材庫和 jsDelivr 都不是我們能控制的，所以只當備援，不要改成主圖床：失效時只會回到破圖，不影響其他功能。站內不放圖片。
 
 ---
 
