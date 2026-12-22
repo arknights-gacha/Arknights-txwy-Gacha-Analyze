@@ -38,9 +38,12 @@
 ### 核心架構決策 (Architecture Decisions)
 1.  **無狀態架構與隱私優先**：使用者的憑證（Tokens、Cookies）僅在記憶體中短暫停留，用於向官方發起代理請求後即銷毀，實作「用完即棄」。
 2.  **UID 識別 (UID-based Indexing)**：明日方舟的資料庫索引與快取機制使用玩家的遊戲內 `uid` 作為唯一識別碼（與終末地的 `roleId` 不同）。
-3.  **幹員頭像的備援**：`functions/views/index.ejs` 的頭像主圖床是台服官方 CDN（`ak-tw.hg-cdn.com`）。每個頭像 `<img>` 另外帶 `data-fallback`，指向社群素材庫 `yuanyan3060/ArknightsGameResource` 經 jsDelivr 的同名檔案（`avatar/<charId>.png`），載入失敗時由固定的 `onerror` 換過去。台服紀錄只會有台服的幹員，所以這在台服站只防 CDN 故障；悠星站共用同一套寫法，英日服先出、台服還沒有的幹員會實際用到。
-    *   **[CRITICAL] 不要把網址或 `charId` 寫進 `onerror` 的 JavaScript 字串**：`<%= %>` 把 `'` 跳脫成 `&#39;`，但瀏覽器會先把屬性解碼回 `'` 才執行，上傳的紀錄可以藉 `charId` 注入程式碼。網址只放在 `data-fallback`，`onerror` 保持固定內容。
-    *   這個素材庫和 jsDelivr 都不是我們能控制的，所以只當備援，不要改成主圖床：失效時只會回到破圖，不影響其他功能。站內不放圖片。
+3.  **幹員頭像的備援**：`functions/views/index.ejs` 的頭像主圖床是台服官方 CDN（`ak-tw.hg-cdn.com`）。`<head>` 裡有一段固定的 script，在 `document` 上用 capture 監聽 `error`：網址含 `/avatar/` 的圖片載入失敗時，依序把網址 `/avatar/` 之前的部分換成社群素材庫 `yuanyan3060/ArknightsGameResource` 的 jsDelivr、再換成 `raw.githubusercontent.com`（檔名都是 `<charId>.png`），換到最後一個就停。台服紀錄只會有台服的幹員，所以這在台服站只防 CDN 故障；悠星站共用同一套寫法，英日服先出、台服還沒有的幹員會實際用到。
+    *   **[CRITICAL] 不要改成在每個 `<img>` 寫 `onerror` 並把網址或 `charId` 放進 JavaScript 字串**：`<%= %>` 把 `'` 跳脫成 `&#39;`，但瀏覽器會先把屬性解碼回 `'` 才執行，上傳的紀錄可以藉 `charId` 注入程式碼。現在的 script 只搬動網址字串，`charId` 不會變成程式碼。
+    *   **為什麼集中在一段 script**：Firebase Hosting 不壓縮 Function 產生的頁面，統計頁每筆紀錄都有一個頭像，在每個 `<img>` 加備援屬性會讓大帳號的頁面多將近 1 MB。
+    *   這段 script 必須是 `<head>` 裡的同步 script（不加 `defer`／`async`，放在頭像之前），才接得到頭像的錯誤；它比對的是頭像網址的前半段，改 `<img>` 的網址時要一起改。
+    *   **為什麼要兩段**：jsDelivr 不支援超過 50 MB 的 GitHub repo，這個素材庫約 7 GB，所以 jsDelivr 會間歇回 `403`（「Package size exceeded the configured limit of 50 MB」）。`raw.githubusercontent.com` 沒有這個限制，但 GitHub 對未登入的請求有不公開的流量限制，所以放在後面，只接 jsDelivr 失敗的那幾張。
+    *   這個素材庫、jsDelivr 和 GitHub 都不是我們能控制的，所以只當備援，不要改成主圖床：失效時只會回到破圖，不影響其他功能。站內不放圖片。
 
 ---
 
