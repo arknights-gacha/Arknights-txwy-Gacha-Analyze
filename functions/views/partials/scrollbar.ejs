@@ -1,0 +1,13 @@
+<%#
+  整頁的鷹角捲動條（P6-1），來自 arknights-gacha/gacha-analyze-common，jsDelivr 鎖定 tag 加 SRI。
+  所有載入 your.css 的頁面都在 <head> include 這個檔案；隱私權頁沒有 your.css，刻意不加，保留瀏覽器原生的捲軸。
+  升版要三站一起改這裡的 tag 和 integrity；載入失敗只是沒有捲動條。沒有頁首 .n9kTOc 的頁面，軌道從頂端開始。
+%>
+    <script defer src="https://cdn.jsdelivr.net/gh/arknights-gacha/gacha-analyze-common@v1.1.0/scrollbar.js"
+      integrity="sha384-AoFiD7OYMyFm8nj2+2tYkYhK3qxPMAz8zi+saycUOuJlss+BGzPGO5r9sf7W/ibH"
+      crossorigin="anonymous"></script>
+    <script>
+      window.addEventListener('DOMContentLoaded', function () {
+        if (window.GachaScrollbar) GachaScrollbar.attach(document.body, { below: document.querySelector('.n9kTOc') });
+      });
+    </script>
