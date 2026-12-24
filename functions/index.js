@@ -73,16 +73,14 @@ ${entries.join('\n')}
 const cookieParser = require('cookie-parser');
 app.use(cookieParser('firebase-arknights-secret'));
 
-app.get('/', async (req, res) => {
-    let sessionData = req.signedCookies.__session;
-    
-    // Backward compatibility for old string cookies
-    if (typeof sessionData === 'string') {
-        sessionData = { uid: sessionData, authUid: null };
-        res.cookie('__session', sessionData, { signed: true, httpOnly: true });
-    }
+// __session 的讀寫一律經過三站共用的 gacha-analyze-common session.js（P4-2），不要在這裡直接讀寫 req.signedCookies.__session。
+// 舊的裸字串 cookie（2026-03～06 寫的 uid）讀到時會自動升級成 { uid, authUid: null } 並寫回，使用者不會被登出
+const { createSession } = require('gacha-analyze-common/session');
+const { getSession, setSession, clearSession } = createSession({ key: 'uid', fromLegacy: (s) => ({ uid: s, authUid: null }) });
 
-    if (!sessionData || !sessionData.uid) {
+app.get('/', async (req, res) => {
+    const sessionData = getSession(req, res);
+    if (!sessionData) {
         return res.redirect('/login');
     }
     
@@ -186,7 +184,7 @@ app.post('/login', async (req, res) => {
             // 壓縮後存成 Bytes，格式與上限見 logstore.js（P6-3）
             await logsDocRef.set(encodeLogs(logs));
             
-            res.cookie('__session', { uid: uid, authUid: authUid }, { signed: true, httpOnly: true });
+            setSession(res, { uid: uid, authUid: authUid });
             return res.redirect('/');
         } else if (method === 'existing') {
             const uid = req.body.uid;
@@ -196,7 +194,7 @@ app.post('/login', async (req, res) => {
                 if (info.Lock) {
                     return res.render('auth_prompt', { method: 'existing', uid: uid, logs: null, flash: null });
                 }
-                res.cookie('__session', { uid: uid, authUid: null }, { signed: true, httpOnly: true });
+                setSession(res, { uid: uid, authUid: null });
                 return res.redirect('/');
             } else {
                 return res.render('login', { flash: '找不到該 ID 的紀錄', page: 'login' });
@@ -223,7 +221,7 @@ app.post('/login', async (req, res) => {
                 const logsDocRef = userDocRef.collection('data').doc('logs');
                 await logsDocRef.set(encodeLogs(logs));
                 
-                res.cookie('__session', { uid: uid, authUid: null }, { signed: true, httpOnly: true });
+                setSession(res, { uid: uid, authUid: null });
                 return res.redirect('/');
             } else {
                 return res.status(400).send('請提供 ID 與檔案格式錯誤');
@@ -236,12 +234,8 @@ app.post('/login', async (req, res) => {
 });
 
 app.get('/export', async (req, res) => {
-    let sessionData = req.signedCookies.__session;
-    if (typeof sessionData === 'string') {
-        sessionData = { uid: sessionData, authUid: null };
-        res.cookie('__session', sessionData, { signed: true, httpOnly: true });
-    }
-    if (!sessionData || !sessionData.uid) {
+    const sessionData = getSession(req, res);
+    if (!sessionData) {
         return res.redirect('/login');
     }
     const uid = sessionData.uid;
@@ -274,7 +268,7 @@ app.get('/export', async (req, res) => {
 });
 
 app.get('/logout', (req, res) => {
-    res.clearCookie('__session');
+    clearSession(res);
     res.redirect('/login');
 });
 
@@ -299,7 +293,7 @@ app.post('/login_locked', async (req, res) => {
             await logsDocRef.set(encodeLogs(logs));
         }
         
-        res.cookie('__session', { uid: uid, authUid: authUid }, { signed: true, httpOnly: true });
+        setSession(res, { uid: uid, authUid: authUid });
         return res.json({ success: true, redirect: '/' });
     } catch (e) {
         console.error(e);
@@ -309,12 +303,8 @@ app.post('/login_locked', async (req, res) => {
 
 // API endpoint for toggling the lock
 app.post('/api/toggleLock', async (req, res) => {
-    let sessionData = req.signedCookies.__session;
-    if (typeof sessionData === 'string') {
-        sessionData = { uid: sessionData, authUid: null };
-        res.cookie('__session', sessionData, { signed: true, httpOnly: true });
-    }
-    if (!sessionData || !sessionData.uid) {
+    const sessionData = getSession(req, res);
+    if (!sessionData) {
         return res.status(401).json({ success: false, error: 'Unauthorized' });
     }
     const uid = sessionData.uid;
@@ -335,7 +325,7 @@ app.post('/api/toggleLock', async (req, res) => {
                 return res.status(400).json({ success: false, error: 'Already locked' });
             }
             await userDocRef.set({ info: { Lock: tokenUid } }, { merge: true });
-            res.cookie('__session', { uid: uid, authUid: tokenUid }, { signed: true, httpOnly: true });
+            setSession(res, { uid: uid, authUid: tokenUid });
             return res.json({ success: true });
         } else if (action === 'unlock') {
             if (info.Lock !== tokenUid) {
@@ -343,7 +333,7 @@ app.post('/api/toggleLock', async (req, res) => {
             }
             const { FieldValue } = require('firebase-admin/firestore');
             await userDocRef.update({ 'info.Lock': FieldValue.delete() });
-            res.cookie('__session', { uid: uid, authUid: null }, { signed: true, httpOnly: true });
+            setSession(res, { uid: uid, authUid: null });
             return res.json({ success: true });
         }
     } catch (e) {
