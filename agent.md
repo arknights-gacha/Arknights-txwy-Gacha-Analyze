@@ -18,7 +18,8 @@
 **當前系統最新狀態**：
 *   **（2026-12-20）P2-1 SEO**：各頁共用 `functions/views/partials/seo-head.ejs`（description、Open Graph、JSON-LD、canonical）。網址一律來自 `index.js` 的 `CANONICAL_ORIGIN`（網域寫死，避免 `web.app` 與 `firebaseapp.com` 被重複索引）；canonical、`og:url` 是每頁各自的網址，JSON-LD `WebSite` 描述整個網站，`url` 固定是首頁。另有 `/sitemap.xml`（只列 `/login`、`/privacy`）和進版控的 `public/robots.txt`；`/favicon.ico` 由 Hosting 直接 301 到 `/favicon.png`（`firebase.json` 的 `redirects`）。
 *   具備全域的 Footer Menu（懸浮選單），統一導覽體驗。
-*   **（2026-12-11）抓取節流與逾時**：每頁之間的 `sleep(200)` 拿掉；Function 的 `timeoutSeconds` 從預設 60 秒提高到 300 秒（見下方「防爬蟲與併發限制」）。紀錄很多的帳號仍可能超過 Hosting 的 60 秒而看到 504，但紀錄會存進去。
+*   **（2026-12-11）抓取節流與逾時**：每頁之間的 `sleep(200)` 拿掉；Function 的 `timeoutSeconds` 從預設 60 秒提高到 300 秒（見下方「防爬蟲與併發限制」）。紀錄很多的帳號仍可能超過 Hosting 的 60 秒而看到 504，但紀錄會存進去（2026-12-24 起改由等待頁抓取，見下一條）。
+*   **（2026-12-24）P2-2 等待頁**：官方憑證登入（`method=cookie`，App、擴充也走這裡）不再在 `POST /login` 裡抓完，改成和終末地一樣先轉到 `/loading`，抓取交給 `/fetch-logs`，超過 60 秒時等待頁輪詢 `/check-ready`（見第 2 節第 7 點）。
 *   **（2026-12-16）P6-3 紀錄壓縮**：`data/logs` 改存 gzip 壓縮後的 `jsonGzip`（Bytes），避開 Firestore 單一文件 1 MiB 的上限。讀寫都經過 `functions/logstore.js`，仍讀得懂舊的 `jsonString`、`records`，舊文件在下次寫入時才轉換。三站的 `logstore.js` 必須完全相同。上線後要退版只能 revert 這次的提交，不能退到讀取相容的 `393d037` 以前，否則讀不到壓縮過的文件，下次寫入還會蓋掉舊紀錄。
 *   **（2026-12-16）P1-9 時間顯示與公告框**：頁面上的時間改由 `ts` 換算成伺服器時間（UTC+8），統計資訊的注意事項第 10 條註明；存進資料庫和 `/export` 匯出的 `time` 一律是 UTC（`formatDateTime` 只用 `getUTC*`），欄位定義見 README 的「Data Format / 資料格式」。Function 和本機模擬器都跑在 UTC，不要用 `getHours()` 等本地時間函式產生給人看的時間。公告框（`.x82bAA .ab1yWq`）改由 CSS 補丁 `diff.txt` 跟著內容長高：一個區塊用一個框就好，不要再為了框高把內容切成好幾個框；要改官方 CSS 時改 `diff.txt`（`asset_download.sh` 會套用它），不要只改不進版控的 `public/css/your.css`。
 
@@ -33,10 +34,11 @@
     *   `login.ejs`：Landing Page，負責引導使用者安裝擴充功能或進行登入，包含完整的工具介紹與 SEO 內容。
     *   `index.ejs`：資料展示的儀表板 (Dashboard)。負責渲染總覽數據與近期出金。
     *   `privacy.ejs`：隱私權政策聲明頁面。
+    *   `loading.ejs`：官方憑證登入後的等待頁（見下方第 7 點），從終末地移植。
     *   `partials/seo-head.ejs`：各頁共用的 SEO head（見第 4 節第 5 點）。
 
 ### 核心架構決策 (Architecture Decisions)
-1.  **無狀態架構與隱私優先**：使用者的憑證（Tokens、Cookies）僅在記憶體中短暫停留，用於向官方發起代理請求後即銷毀，實作「用完即棄」。
+1.  **無狀態架構與隱私優先**：使用者的憑證（Tokens、Cookies）不寫入資料庫。抓取要跨好幾個請求（第 7 點），所以憑證只放在已簽章的 httpOnly `__session` cookie 的 `pending` 裡，抓完就清掉。
 2.  **UID 識別 (UID-based Indexing)**：明日方舟的資料庫索引與快取機制使用玩家的遊戲內 `uid` 作為唯一識別碼（與終末地的 `roleId` 不同）。
 3.  **幹員頭像的備援**：`functions/views/index.ejs` 的頭像主圖床是台服官方 CDN（`ak-tw.hg-cdn.com`）。`<head>` 裡有一段固定的 script，在 `document` 上用 capture 監聽 `error`：網址含 `/avatar/` 的圖片載入失敗時，依序把網址 `/avatar/` 之前的部分換成社群素材庫 `yuanyan3060/ArknightsGameResource` 的 jsDelivr、再換成 `raw.githubusercontent.com`（檔名都是 `<charId>.png`），換到最後一個就停。台服紀錄只會有台服的幹員，所以這在台服站只防 CDN 故障；悠星站共用同一套寫法，英日服先出、台服還沒有的幹員會實際用到。
     *   **[CRITICAL] 不要改成在每個 `<img>` 寫 `onerror` 並把網址或 `charId` 放進 JavaScript 字串**：`<%= %>` 把 `'` 跳脫成 `&#39;`，但瀏覽器會先把屬性解碼回 `'` 才執行，上傳的紀錄可以藉 `charId` 注入程式碼。現在的 script 只搬動網址字串，`charId` 不會變成程式碼。
@@ -52,7 +54,7 @@
     *   **隱私權頁刻意不加**：它沒有載入 `your.css`，沒有官方樣式可用，捲動的是整個視窗，原生捲軸本來就在。新增頁面時，有載入 `your.css` 的才 include 這個片段。
 5.  **登入狀態的 cookie 一律經過共用模組（P4-2）**：`__session` 的讀寫都用共用 repo [`arknights-gacha/gacha-analyze-common`](https://github.com/arknights-gacha/gacha-analyze-common) 的 `session.js`，以 npm 依賴安裝（`functions/package.json` 的 `github:arknights-gacha/gacha-analyze-common#<tag>`）。`index.js` 用 `createSession({ key: 'uid', fromLegacy })` 設定一次，之後只呼叫 `getSession`、`setSession`、`clearSession`。
     *   **[CRITICAL] 不要直接讀寫 `req.signedCookies.__session` 或 `res.cookie('__session', …)`**：舊 cookie 的升級和 cookie 選項（`{ signed: true, httpOnly: true }`）都集中在模組裡，繞過它就會有某一處忘了升級或漏了 `httpOnly`。簽章仍然由本站的 `cookieParser(secret)` 負責，模組不碰密鑰。
-    *   本站的 cookie 是物件 `{ uid }`，帳號已上鎖時多一把 `lockKey`（見下一點）。2026-03～06 寫過的舊裸字串（只有 uid）讀到時會升級成 `{ uid }` 並寫回，使用者不會被登出；2026-12 以前寫的 `{ uid, authUid }` 也讀得懂，`authUid` 已經不用了。
+    *   本站的 cookie 是物件 `{ uid }`，帳號已上鎖時多一把 `lockKey`（見下一點），等待頁抓取期間另外帶 `pending`（第 7 點）。2026-03～06 寫過的舊裸字串（只有 uid）讀到時會升級成 `{ uid }` 並寫回，使用者不會被登出；2026-12 以前寫的 `{ uid, authUid }` 也讀得懂，`authUid` 已經不用了。
     *   **升版**：共用 repo 發新 tag 之後，改 `functions/package.json` 的 tag，在有 `git` 的電腦上執行 `npm --prefix functions install "github:arknights-gacha/gacha-analyze-common#<tag>" --package-lock-only` 更新 lockfile（共用 repo 是 SHA-256 格式，解析 tag 要用 `git`），確認 `git diff functions/package-lock.json` 只變了這一筆，再 `firebase deploy --only functions`。部署時 predeploy 和 Cloud Build 都照 lockfile 安裝，不需要 `git`；GitHub 連不上時那次部署會失敗，線上繼續跑舊版，晚點重試即可。
     *   **[CRITICAL] tag 不能移動或重打**：lockfile 記的是 tag 當時的 commit，tag 移動之後兩邊就對不上。有問題一律在共用 repo 發新版。
 6.  **資料上鎖（P6-20）**：上鎖要登入 Google，`users/{uid}` 的 `info.Lock` 記下那個 Google 帳號的 Firebase uid，同時產生一把 32 bytes 的隨機鑰匙存進 `info.Key`（`crypto.randomBytes(32).toString('base64url')`）。已上鎖的帳號，cookie 的 `lockKey` 要等於 `info.Key`（用 `crypto.timingSafeEqual` 比對）才看得到統計頁、`/export`，也才能解鎖。
@@ -61,6 +63,15 @@
     *   **[CRITICAL] 不要把 `info.Lock` 放進 cookie**：以前 cookie 的 `authUid` 就是它，同一個 Google 帳號鎖了好幾個帳號時，其中任何一個帳號的主人都能拿它偽造 cookie，看其他帳號的資料。鑰匙也不能出現在 log、錯誤訊息或頁面上。
     *   重新上鎖會換一把鑰匙，舊 cookie 全部失效。P6-20 之前上的鎖沒有 `info.Key`，第一次有人通過驗證時才用 transaction 補產生，同時進來的請求只會產生一把。
     *   上鎖本身不要求官方憑證：知道 uid 的人都鎖得了別人的資料（`existing` 只憑 uid 就能登入沒上鎖的帳號），被鎖的人用官方憑證登入就能解開。
+7.  **等待頁（P2-2）**：Firebase Hosting 60 秒就會回 504，所以官方憑證登入分成幾個請求，和終末地是同一套：
+    *   `POST /login`（`method=cookie`）只用 `getUid` 驗證憑證（錯誤照舊顯示在登入頁）、已上鎖時給 `lockKey`，然後把 `{ userCookie, roleToken, since }` 放進 cookie 的 `pending`，轉到 `/loading`。這一步不寫 Firestore。
+    *   `POST /fetch-logs` 抓取、合併、寫入；`GET /check-ready` 讓等待頁在 504 之後輪詢，完成時清掉 `pending`（`/fetch-logs` 的回應超過 60 秒就送不到瀏覽器，所以清除要放在這裡）。
+    *   `users/{uid}` 的 `info` 多三個毫秒時間戳：`fetchStartedAt`（開始，也是互斥鎖）、`lastFetchedAt`（完成）、`fetchFailedAt`（失敗）。`pending.since` 之前的完成、失敗都不算這次登入的結果。
+    *   **[CRITICAL] 失敗時寫 `fetchFailedAt`，不要改成把 `fetchStartedAt` 寫回 0**：那樣 `/check-ready` 只剩 `lastFetchedAt >= 0` 可比，以前抓成功過的帳號會被回報成完成，等待頁跳到舊資料、沒有任何錯誤（終末地 2026-12-24 以前就是這樣）。
+    *   **[CRITICAL] `/fetch-logs` 一律以 `getUid` 回傳的 uid 為準**：密鑰公開，cookie 可以偽造成「別人的 uid ＋ 自己的憑證」，uid 不同就回 403、不寫任何東西。
+    *   **`info.lastFetched` 只在抓取成功時寫**：它是 `getUid` 當下的秒數，外部報表把它有變的寫入算成一次抓取。不要和 `lastFetchedAt` 合併，也不要在 `/login` 先寫 `info`。
+    *   新帳號第一次抓取就失敗時，`/fetch-logs` 刪掉自己建立、只剩時間戳的文件，和以前一樣不留下任何東西。
+    *   `pending` 估算超過 3,800 bytes（瀏覽器的 cookie 上限約 4KB）時，`/login` 改回在同一個請求裡抓完。log 只記 cookie 的長度，不記內容。
     *   寫 `info` 時一律用 `set({ info: … }, { merge: true })` 或 dotted path 的 `update`，不要整個覆寫 `info`，否則會把 `Lock`、`Key` 一起蓋掉。
 
 ---
