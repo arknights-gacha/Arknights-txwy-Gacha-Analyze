@@ -52,9 +52,16 @@
     *   **隱私權頁刻意不加**：它沒有載入 `your.css`，沒有官方樣式可用，捲動的是整個視窗，原生捲軸本來就在。新增頁面時，有載入 `your.css` 的才 include 這個片段。
 5.  **登入狀態的 cookie 一律經過共用模組（P4-2）**：`__session` 的讀寫都用共用 repo [`arknights-gacha/gacha-analyze-common`](https://github.com/arknights-gacha/gacha-analyze-common) 的 `session.js`，以 npm 依賴安裝（`functions/package.json` 的 `github:arknights-gacha/gacha-analyze-common#<tag>`）。`index.js` 用 `createSession({ key: 'uid', fromLegacy })` 設定一次，之後只呼叫 `getSession`、`setSession`、`clearSession`。
     *   **[CRITICAL] 不要直接讀寫 `req.signedCookies.__session` 或 `res.cookie('__session', …)`**：舊 cookie 的升級和 cookie 選項（`{ signed: true, httpOnly: true }`）都集中在模組裡，繞過它就會有某一處忘了升級或漏了 `httpOnly`。簽章仍然由本站的 `cookieParser(secret)` 負責，模組不碰密鑰。
-    *   本站的 cookie 是物件 `{ uid, authUid }`（`authUid` 是資料上鎖用的 Google 帳號）。2026-03～06 寫過的舊裸字串（只有 uid）讀到時會升級成 `{ uid, authUid: null }` 並寫回，使用者不會被登出。
+    *   本站的 cookie 是物件 `{ uid }`，帳號已上鎖時多一把 `lockKey`（見下一點）。2026-03～06 寫過的舊裸字串（只有 uid）讀到時會升級成 `{ uid }` 並寫回，使用者不會被登出；2026-12 以前寫的 `{ uid, authUid }` 也讀得懂，`authUid` 已經不用了。
     *   **升版**：共用 repo 發新 tag 之後，改 `functions/package.json` 的 tag，在有 `git` 的電腦上執行 `npm --prefix functions install "github:arknights-gacha/gacha-analyze-common#<tag>" --package-lock-only` 更新 lockfile（共用 repo 是 SHA-256 格式，解析 tag 要用 `git`），確認 `git diff functions/package-lock.json` 只變了這一筆，再 `firebase deploy --only functions`。部署時 predeploy 和 Cloud Build 都照 lockfile 安裝，不需要 `git`；GitHub 連不上時那次部署會失敗，線上繼續跑舊版，晚點重試即可。
     *   **[CRITICAL] tag 不能移動或重打**：lockfile 記的是 tag 當時的 commit，tag 移動之後兩邊就對不上。有問題一律在共用 repo 發新版。
+6.  **資料上鎖（P6-20）**：上鎖要登入 Google，`users/{uid}` 的 `info.Lock` 記下那個 Google 帳號的 Firebase uid，同時產生一把 32 bytes 的隨機鑰匙存進 `info.Key`（`crypto.randomBytes(32).toString('base64url')`）。已上鎖的帳號，cookie 的 `lockKey` 要等於 `info.Key`（用 `crypto.timingSafeEqual` 比對）才看得到統計頁、`/export`，也才能解鎖。
+    *   拿得到鑰匙的只有三處：上鎖的人、`POST /login_locked` 通過 Google 驗證（Google 帳號等於 `info.Lock`）的人、用官方憑證（`method=cookie`，App、擴充也走這裡）登入的人。官方憑證證明了帳號是自己的，所以不論鎖是誰上的都能直接解開。
+    *   解鎖不用再登入 Google：看得到統計頁就代表有鑰匙，由伺服器檢查。不要改成「只把按鈕藏起來」：`/api/toggleLock` 誰都能直接呼叫，cookie 也能用 `index.js` 裡公開的密鑰偽造。
+    *   **[CRITICAL] 不要把 `info.Lock` 放進 cookie**：以前 cookie 的 `authUid` 就是它，同一個 Google 帳號鎖了好幾個帳號時，其中任何一個帳號的主人都能拿它偽造 cookie，看其他帳號的資料。鑰匙也不能出現在 log、錯誤訊息或頁面上。
+    *   重新上鎖會換一把鑰匙，舊 cookie 全部失效。P6-20 之前上的鎖沒有 `info.Key`，第一次有人通過驗證時才用 transaction 補產生，同時進來的請求只會產生一把。
+    *   上鎖本身不要求官方憑證：知道 uid 的人都鎖得了別人的資料（`existing` 只憑 uid 就能登入沒上鎖的帳號），被鎖的人用官方憑證登入就能解開。
+    *   寫 `info` 時一律用 `set({ info: … }, { merge: true })` 或 dotted path 的 `update`，不要整個覆寫 `info`，否則會把 `Lock`、`Key` 一起蓋掉。
 
 ---
 

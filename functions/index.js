@@ -13,6 +13,7 @@ const {
     withUtcTime
 } = require('./utils');
 const { decodeLogs, encodeLogs } = require('./logstore');
+const crypto = require('crypto');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -74,9 +75,45 @@ const cookieParser = require('cookie-parser');
 app.use(cookieParser('firebase-arknights-secret'));
 
 // __session 的讀寫一律經過三站共用的 gacha-analyze-common session.js（P4-2），不要在這裡直接讀寫 req.signedCookies.__session。
-// 舊的裸字串 cookie（2026-03～06 寫的 uid）讀到時會自動升級成 { uid, authUid: null } 並寫回，使用者不會被登出
+// 內容是 { uid }，帳號已上鎖時多一把 lockKey（P6-20，見下面的資料上鎖）。
+// 舊的裸字串 cookie（2026-03～06 寫的 uid）讀到時會自動升級成 { uid } 並寫回，使用者不會被登出；
+// 2026-12 以前寫的 { uid, authUid } 也照樣讀得懂，authUid 已經不看了
 const { createSession } = require('gacha-analyze-common/session');
-const { getSession, setSession, clearSession } = createSession({ key: 'uid', fromLegacy: (s) => ({ uid: s, authUid: null }) });
+const { getSession, setSession, clearSession } = createSession({ key: 'uid', fromLegacy: (s) => ({ uid: s }) });
+
+// 資料上鎖（P6-20）：上鎖時產生一把隨機鑰匙存進 info.Key，和 info.Lock（上鎖的 Google 帳號的 Firebase uid）在同一份文件。
+// 帳號已上鎖時，session 的 lockKey 要等於 info.Key 才看得到統計頁、/export，也才能解鎖；解鎖不用再登入 Google。
+// 拿得到鑰匙的只有：上鎖的人、/login_locked 通過 Google 驗證的人、用官方憑證（method=cookie）登入的人。
+// [CRITICAL] info.Lock 不能放進 cookie：以前 cookie 裡的 authUid 就是它，等於「被同一個 Google 帳號鎖住的所有帳號」的通行碼。
+// 鑰匙也不能出現在 log、錯誤訊息或頁面上
+function newLockKey() {
+    return crypto.randomBytes(32).toString('base64url');
+}
+
+function lockKeyMatches(info, sessionData) {
+    if (typeof info.Key !== 'string' || typeof sessionData.lockKey !== 'string') return false;
+    const expected = Buffer.from(info.Key);
+    const given = Buffer.from(sessionData.lockKey);
+    return expected.length === given.length && crypto.timingSafeEqual(expected, given);
+}
+
+// 取出已上鎖帳號的鑰匙。P6-20 之前上的鎖沒有 info.Key，第一次有人通過驗證時才補產生，
+// 用 transaction 讓同時進來的請求只產生一把。帳號沒上鎖（或剛被解鎖）時回傳 null
+async function getOrCreateLockKey(userDocRef) {
+    return db.runTransaction(async (t) => {
+        const doc = await t.get(userDocRef);
+        const info = (doc.exists && doc.data().info) || {};
+        if (!info.Lock) return null;
+        if (typeof info.Key === 'string' && info.Key) return info.Key;
+        const key = newLockKey();
+        t.update(userDocRef, { 'info.Key': key });
+        return key;
+    });
+}
+
+function sessionFor(uid, lockKey) {
+    return lockKey ? { uid: uid, lockKey: lockKey } : { uid: uid };
+}
 
 app.get('/', async (req, res) => {
     const sessionData = getSession(req, res);
@@ -85,18 +122,17 @@ app.get('/', async (req, res) => {
     }
     
     const uid = sessionData.uid;
-    const authUid = sessionData.authUid || null;
-    
+
     try {
         const userDoc = await db.collection('users').doc(uid).get();
         if (!userDoc.exists) {
             return res.redirect('/login');
         }
-        
+
         let info = userDoc.data().info || {};
-        
+
         // Authorization check for locked data
-        if (info.Lock && info.Lock !== authUid) {
+        if (info.Lock && !lockKeyMatches(info, sessionData)) {
             return res.render('auth_prompt', { method: 'reauth', uid: uid, logs: null, flash: '您的授權已過期或資料已上鎖，請重新驗證' });
         }
         
@@ -159,13 +195,12 @@ app.post('/login', async (req, res) => {
             
             const userDocRef = db.collection('users').doc(uid);
             const userDoc = await userDocRef.get();
-            let authUid = null;
-            
+            let isLocked = false;
+
             if (userDoc.exists) {
                 const existingInfo = userDoc.data().info || {};
-                authUid = existingInfo.Lock || null;
+                isLocked = !!existingInfo.Lock;
                 infoData.ts = existingInfo.ts || Math.floor(Date.now() / 1000);
-                if (existingInfo.Lock) infoData.Lock = existingInfo.Lock;
             } else {
                 infoData.ts = Math.floor(Date.now() / 1000);
             }
@@ -178,13 +213,15 @@ app.post('/login', async (req, res) => {
                 logs = mergeLogs(logs, existing);
             }
             
-            // Save to Firestore
+            // Save to Firestore（merge 只寫 infoData 裡有的欄位，info.Lock、info.Key 不會被蓋掉）
             await userDocRef.set({ info: infoData }, { merge: true });
-            
+
             // 壓縮後存成 Bytes，格式與上限見 logstore.js（P6-3）
             await logsDocRef.set(encodeLogs(logs));
-            
-            setSession(res, { uid: uid, authUid: authUid });
+
+            // 官方憑證證明帳號是自己的：已上鎖時直接給鑰匙，不管鎖是誰上的都能解開（P6-20）
+            const lockKey = isLocked ? await getOrCreateLockKey(userDocRef) : null;
+            setSession(res, sessionFor(uid, lockKey));
             return res.redirect('/');
         } else if (method === 'existing') {
             const uid = req.body.uid;
@@ -194,7 +231,7 @@ app.post('/login', async (req, res) => {
                 if (info.Lock) {
                     return res.render('auth_prompt', { method: 'existing', uid: uid, logs: null, flash: null });
                 }
-                setSession(res, { uid: uid, authUid: null });
+                setSession(res, sessionFor(uid, null));
                 return res.redirect('/');
             } else {
                 return res.render('login', { flash: '找不到該 ID 的紀錄', page: 'login' });
@@ -220,8 +257,8 @@ app.post('/login', async (req, res) => {
                 
                 const logsDocRef = userDocRef.collection('data').doc('logs');
                 await logsDocRef.set(encodeLogs(logs));
-                
-                setSession(res, { uid: uid, authUid: null });
+
+                setSession(res, sessionFor(uid, null));
                 return res.redirect('/');
             } else {
                 return res.status(400).send('請提供 ID 與檔案格式錯誤');
@@ -239,16 +276,15 @@ app.get('/export', async (req, res) => {
         return res.redirect('/login');
     }
     const uid = sessionData.uid;
-    const authUid = sessionData.authUid || null;
-    
+
     try {
         const userDoc = await db.collection('users').doc(uid).get();
         if (!userDoc.exists) {
             return res.status(404).send('No logs found.');
         }
-        
+
         const info = userDoc.data().info || {};
-        if (info.Lock && info.Lock !== authUid) {
+        if (info.Lock && !lockKeyMatches(info, sessionData)) {
             return res.status(401).send('Unauthorized. Data is locked.');
         }
 
@@ -292,8 +328,9 @@ app.post('/login_locked', async (req, res) => {
             const logsDocRef = userDocRef.collection('data').doc('logs');
             await logsDocRef.set(encodeLogs(logs));
         }
-        
-        setSession(res, { uid: uid, authUid: authUid });
+
+        const lockKey = await getOrCreateLockKey(userDocRef);
+        setSession(res, sessionFor(uid, lockKey));
         return res.json({ success: true, redirect: '/' });
     } catch (e) {
         console.error(e);
@@ -311,31 +348,43 @@ app.post('/api/toggleLock', async (req, res) => {
     
     const { idToken, action } = req.body;
     try {
-        const decodedToken = await admin.auth().verifyIdToken(idToken);
-        const tokenUid = decodedToken.uid;
-        
         const userDocRef = db.collection('users').doc(uid);
-        const userDoc = await userDocRef.get();
-        if (!userDoc.exists) return res.status(404).json({ success: false, error: 'User not found' });
-        
-        const info = userDoc.data().info || {};
-        
+
         if (action === 'lock') {
-            if (info.Lock) {
-                return res.status(400).json({ success: false, error: 'Already locked' });
-            }
-            await userDocRef.set({ info: { Lock: tokenUid } }, { merge: true });
-            setSession(res, { uid: uid, authUid: tokenUid });
+            // 上鎖要登入 Google，鎖記在這個 Google 帳號上。上鎖不要求官方憑證（P6-20 的 D7 b），
+            // 所以知道 uid 的人都鎖得了；被別人鎖住的帳號用官方憑證登入就能拿到鑰匙解開
+            const decodedToken = await admin.auth().verifyIdToken(idToken);
+            const tokenUid = decodedToken.uid;
+            const key = newLockKey();
+            const result = await db.runTransaction(async (t) => {
+                const doc = await t.get(userDocRef);
+                if (!doc.exists) return 'not-found';
+                if ((doc.data().info || {}).Lock) return 'locked';
+                t.update(userDocRef, { 'info.Lock': tokenUid, 'info.Key': key });
+                return 'ok';
+            });
+            if (result === 'not-found') return res.status(404).json({ success: false, error: 'User not found' });
+            if (result === 'locked') return res.status(400).json({ success: false, error: 'Already locked' });
+            setSession(res, sessionFor(uid, key));
             return res.json({ success: true });
         } else if (action === 'unlock') {
-            if (info.Lock !== tokenUid) {
-                return res.status(403).json({ success: false, error: 'Token UID does not match Lock UID' });
-            }
+            // 解鎖對使用者是無條件的：看得到統計頁（session 的鑰匙等於 info.Key）就能解，不用再登入 Google（P6-20）
             const { FieldValue } = require('firebase-admin/firestore');
-            await userDocRef.update({ 'info.Lock': FieldValue.delete() });
-            setSession(res, { uid: uid, authUid: null });
+            const result = await db.runTransaction(async (t) => {
+                const doc = await t.get(userDocRef);
+                if (!doc.exists) return 'not-found';
+                const info = doc.data().info || {};
+                if (!info.Lock) return 'ok';   // 已經解開了（例如在另一個分頁）：結果一樣，當成成功
+                if (!lockKeyMatches(info, sessionData)) return 'denied';
+                t.update(userDocRef, { 'info.Lock': FieldValue.delete(), 'info.Key': FieldValue.delete() });
+                return 'ok';
+            });
+            if (result === 'not-found') return res.status(404).json({ success: false, error: 'User not found' });
+            if (result === 'denied') return res.status(403).json({ success: false, error: '授權不符，請重新登入後再試' });
+            setSession(res, sessionFor(uid, null));
             return res.json({ success: true });
         }
+        return res.status(400).json({ success: false, error: '不明的操作' });
     } catch (e) {
         console.error(e);
         return res.status(500).json({ success: false, error: 'Internal error: ' + (e.message || e.toString()) });

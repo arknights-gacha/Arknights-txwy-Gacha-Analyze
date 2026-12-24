@@ -612,16 +612,23 @@
       });
 
       async function toggleDataLock() {
+        const action = '<%= isLocked ? "unlock" : "lock" %>';
         try {
-            const provider = new firebase.auth.GoogleAuthProvider();
-            const result = await firebase.auth().signInWithPopup(provider);
-            const idToken = await result.user.getIdToken();
-            const action = '<%= isLocked ? "unlock" : "lock" %>';
-            
+            const body = { action };
+            if (action === 'lock') {
+                // 上鎖要登入 Google，鎖記在這個 Google 帳號上
+                const provider = new firebase.auth.GoogleAuthProvider();
+                const result = await firebase.auth().signInWithPopup(provider);
+                body.idToken = await result.user.getIdToken();
+            } else if (!confirm('確定要解除資料鎖嗎？解鎖後，任何知道此 ID 的人都能查看或覆蓋這份紀錄。')) {
+                // 解鎖不用再登入 Google：看得到這一頁就有權限，由伺服器檢查（P6-20）
+                return;
+            }
+
             const response = await fetch('/api/toggleLock', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ idToken, action })
+                body: JSON.stringify(body)
             });
             const resData = await response.json();
             if (resData.success) {
