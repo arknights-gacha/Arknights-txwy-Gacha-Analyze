@@ -214,7 +214,7 @@
       <div class="Xo6v7v">
         <div>
           方法二為查詢雲端紀錄，若無紀錄則需先獲取或上傳，以下是方法一（網站獲取）的使用說明：（需要瀏覽器的開發人員工具）<br />
-          請在<a href="https://ak.gryphline.com/user/visit" target="_blank">官網</a>登入後，使用 F12
+          請在<a href="https://ak.gryphline.com/user/visit" target="_blank" style="color: #1bd1fe">官網</a>登入後，使用 F12
           開啟開發人員工具，隨後在「應用程式／Application」找到「Cookie」中「ak-user-tw」的值。<br />
           接著在「主控台／Console」欄目中貼上下方的文字：
           <div style="
@@ -307,9 +307,9 @@
         <div>3：若紀錄未上鎖，任何人都可以藉由您的 UID 使用方法二、三訪問或覆蓋這裡的紀錄，若有顧慮請鎖定您的資料。</div>
         <div>4：在詳情頁點擊「資料上鎖」，完成帳號登入後即可鎖定紀錄，鎖定後使用方法二、三時將被提示登入帳號，藉方法一等官方資料獲取者則不受資料鎖定限制，並可使用方法一訪問解鎖。若有其他鎖定問題，請向專案Github提出<a
             href="https://github.com/arknights-gacha/Arknights-txwy-Gacha-Analyze/issues"
-            target="_blank">issue</a>以尋求協助。</div>
+            target="_blank" style="color: #1bd1fe">issue</a>以尋求協助。</div>
         <div>5：如曾清除本站的紀錄，可使用「方法三：上傳 JSON」功能，將過往的 visit_logs.json 檔案上傳，登出後再使用任一方式獲取即可合併。「方法二：Existing ID 登入」亦可用於檢查本站紀錄的狀態。</div>
-        <div>6：本網站不會保留您的 Cookie 或 Token，更多詳情可見<a href="/privacy">隱私權政策</a>。</div>
+        <div>6：本網站不會保留您的 Cookie 或 Token，更多詳情可見<a href="/privacy" style="color: #1bd1fe">隱私權政策</a>。</div>
       </div>
     </div>
   </div>
@@ -334,32 +334,16 @@
     </div>
   </div>
 
-  <!-- 近期更新內容 -->
+  <!-- 更新日誌的入口（內容在 /changelog） -->
   <div class="x82bAA">
-    <div class="tshJ_L">歷史更新內容</div>
+    <div class="tshJ_L">更新日誌</div>
     <div class="ab1yWq">
       <div class="wYL2n2 Q25EOd"></div>
       <div class="wYL2n2 xW0Sk9"></div>
       <div class="wYL2n2 m8kOmo"></div>
       <div class="wYL2n2 Mric6f"></div>
       <div class="Xo6v7v">
-        <div>1. 新增文字描述總覽</div>
-        <div>2. 優化文本與用戶引導邏輯</div>
-        <div>3. 新增Token javascript複製功能</div>
-        <div>4. 修復了計算累計抽數沒有計算到六星本人的bug</div>
-        <div>5. 實作對所有非繼承卡池的抽數分開計算與繼承卡池的抽數合併計算</div>
-        <div>6. 實作對標準尋訪與中堅尋訪的已累計未出金抽數統計</div>
-        <div>7. 在無法找到卡池名稱時，顯示卡池ID</div>
-        <div>8. 新增卡池標題與側邊欄，可供折疊與篩選</div>
-        <div>9. 優化統計資訊設計風格</div>
-        <div>10. 完全修復移動端的顯示效果</div>
-        <div>11. 實作瀏覽器插件、APP、隱私權政策</div>
-        <div>12. 實作往隱私權政策、開源項目與頁面最上方的連結</div>
-        <div>13. 實作最新消息，放入插件、APP的連結</div>
-        <div>14. 實作方舟悠星服、終末地國際服尋訪紀錄分析OwO</div>
-        <div>15. 實作資料上鎖功能</div>
-        <div>16. 修復0開頭UID無法獲取的問題</div>
-        <div>17. 新增卡池名稱優化顯示系統</div>
+        <div>最近更新：v<%= latestUpdate.version %>（<%= latestUpdate.date %>）　<a href="/changelog" style="color: #1bd1fe; text-decoration: underline">查看全部更新</a></div>
       </div>
     </div>
   </div>

@@ -1,5 +1,5 @@
 <%
-  // 各頁共用的 SEO head。需要 `page`：''（統計頁）、'login' 或 'privacy'，由每個 res.render() 傳入。
+  // 各頁共用的 SEO head。需要 `page`：''（統計頁）、'login'、'privacy' 或 'changelog'，由每個 res.render() 傳入。
   // canonical、og:url 是每頁各自的網址；JSON-LD 的 WebSite 描述整個網站，url 固定是首頁。
   // origin 一律來自 index.js 的 CANONICAL_ORIGIN，不用 req.get('host')。
   const pageUrl = origin + '/' + page;

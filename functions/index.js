@@ -50,11 +50,16 @@ app.use((req, res, next) => {
     next();
 });
 
+// 更新日誌（/changelog）的內容，新的在最上面。登入頁的入口用 latestUpdate 顯示最近一次更新
+const changelog = require('./changelog.json');
+app.locals.latestUpdate = changelog[0];
+
 // 只列爬蟲看得到的頁面：/ 對沒登入的訪客會 302 到 /login
 app.get('/sitemap.xml', (req, res) => {
     const pages = [
         { path: '/login', changefreq: 'weekly', priority: '1.0' },
         { path: '/privacy', changefreq: 'yearly', priority: '0.3' },
+        { path: '/changelog', changefreq: 'monthly', priority: '0.3' },
     ];
     const entries = pages.map(p => `  <url>
     <loc>${CANONICAL_ORIGIN}${p.path}</loc>
@@ -241,6 +246,10 @@ app.get('/login', (req, res) => {
 
 app.get('/privacy', (req, res) => {
     res.render('privacy', { page: 'privacy' });
+});
+
+app.get('/changelog', (req, res) => {
+    res.render('changelog', { changelog, page: 'changelog' });
 });
 
 app.post('/login', async (req, res) => {

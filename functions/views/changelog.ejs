@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer">
+  <title>更新日誌 - 明日方舟繁中服尋訪紀錄分析</title>
+<%- include('partials/seo-head', { page: page }) %>
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <%# 版面和隱私權頁同一套：文字靠左，不載入官方 CSS（your.css），所以也不 include partials/scrollbar %>
+  <style>
+    body {
+      background-color: #000000;
+      color: #e0e0e0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.6;
+      margin: 0;
+      padding: 0;
+    }
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 2rem;
+    }
+    h1 {
+      color: #1bd1fe;
+      margin-bottom: 2rem;
+      border-bottom: 2px solid #333;
+      padding-bottom: 0.5rem;
+    }
+    h2 {
+      color: #fff;
+      font-size: 1.4rem;
+      margin: 2.5rem 0 0;
+    }
+    h3 {
+      color: #fff;
+      font-size: 1.1rem;
+      margin: 1.5rem 0 0.25rem;
+    }
+    time {
+      color: #1bd1fe;
+      font-size: 0.9rem;
+      font-weight: 400;
+      margin-left: 0.75rem;
+    }
+    ul {
+      color: #bbb;
+      margin: 0.75rem 0 1rem;
+      padding-left: 1.5rem;
+    }
+    li {
+      margin-bottom: 0.5rem;
+    }
+    .back-btn {
+      display: inline-block;
+      margin-bottom: 2rem;
+      padding: 0.5rem 1rem;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      color: #fff;
+      text-decoration: none;
+    }
+    .back-btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <a href="/login" class="back-btn">← 返回首頁</a>
+
+    <h1>更新日誌</h1>
+    <%
+      // 內容在 functions/changelog.json，新的在最上面。主版號就是世代
+      [['3', '第三代'], ['2', '第二代'], ['1', '第一代']].forEach(([major, title]) => {
+    %>
+    <h2><%= title %></h2>
+    <% changelog.filter((v) => v.version.startsWith(major + '.')).forEach((v) => { %>
+    <h3>v<%= v.version %><time datetime="<%= v.date %>"><%= v.date %></time></h3>
+    <ul>
+      <% v.items.forEach((item) => { %>
+      <li><%= item %></li>
+      <% }); %>
+    </ul>
+    <% }); %>
+    <% }); %>
+  </div>
+</body>
+</html>
