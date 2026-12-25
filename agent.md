@@ -23,7 +23,7 @@
 *   **（2026-12-24）App 裡的 Google 登入**：以前在台服 App 裡上鎖、或打開已上鎖的紀錄時，Google 登入會跳到外部瀏覽器，結果回不到 App。現在由 App 開瀏覽器分頁登入，再把結果交回頁面（見第 2 節第 8 點）。需要 App 1.0.5 以上，舊版會看到「請更新」。同時改成只向 Google 要 email，不再要名稱和頭像。
 *   **（2026-12-25）P2-9 更新日誌分頁**：登入頁的「歷史更新內容」搬到 `/changelog`，每一筆都有版本號和日期，登入頁只留入口。以後有使用者看得到的改動，要記一筆（見第 2 節第 9 點）。
 *   **（2026-12-16）P6-3 紀錄壓縮**：`data/logs` 改存 gzip 壓縮後的 `jsonGzip`（Bytes），避開 Firestore 單一文件 1 MiB 的上限。讀寫都經過 `functions/logstore.js`，仍讀得懂舊的 `jsonString`、`records`，舊文件在下次寫入時才轉換。三站的 `logstore.js` 必須完全相同。上線後要退版只能 revert 這次的提交，不能退到讀取相容的 `393d037` 以前，否則讀不到壓縮過的文件，下次寫入還會蓋掉舊紀錄。
-*   **（2026-12-16）P1-9 時間顯示與公告框**：頁面上的時間改由 `ts` 換算成伺服器時間（UTC+8），統計資訊的注意事項第 10 條註明；存進資料庫和 `/export` 匯出的 `time` 一律是 UTC（`formatDateTime` 只用 `getUTC*`），欄位定義見 README 的「Data Format / 資料格式」。Function 和本機模擬器都跑在 UTC，不要用 `getHours()` 等本地時間函式產生給人看的時間。公告框（`.x82bAA .ab1yWq`）改由 CSS 補丁 `diff.txt` 跟著內容長高：一個區塊用一個框就好，不要再為了框高把內容切成好幾個框；要改官方 CSS 時改 `diff.txt`（`asset_download.sh` 會套用它），不要只改不進版控的 `public/css/your.css`。
+*   **（2026-12-16）P1-9 時間顯示與公告框**：頁面上的時間改由 `ts` 換算成伺服器時間（UTC+8），統計資訊的注意事項第 10 條註明；存進資料庫和 `/export` 匯出的 `time` 一律是 UTC（`formatDateTime` 只用 `getUTC*`），欄位定義見 README 的「Data Format / 資料格式」。Function 和本機模擬器都跑在 UTC，不要用 `getHours()` 等本地時間函式產生給人看的時間。公告框（`.x82bAA .ab1yWq`）改由 CSS 補丁 `diff.txt` 跟著內容長高（2026-12-25 起最矮 `6.75rem`，約五行，就是官方原本的固定高度）：一個區塊用一個框就好，不要再為了框高把內容切成好幾個框；要改官方 CSS 時改 `diff.txt`（`asset_download.sh` 會套用它），不要只改不進版控的 `public/css/your.css`。
 
 ---
 
