@@ -319,7 +319,7 @@ app.post('/login', async (req, res) => {
             }
         }
     } catch (e) {
-        console.error(e);
+        console.error(e.stack || e); // 不印整個錯誤物件：axios 的錯誤帶著請求標頭，憑證會進 Cloud Logging
         return res.render('login', { flash: e.toString(), page: 'login' });
     }
 });
@@ -386,7 +386,7 @@ app.post('/fetch-logs', async (req, res) => {
         setSession(res, doneSession);
         return res.json({ success: true });
     } catch (e) {
-        console.error('fetch-logs error:', e);
+        console.error('fetch-logs error:', e.stack || e); // 同 /login，不印整個錯誤物件
         // 還沒開始抓就失敗（例如憑證剛好過期）不寫任何東西：這種錯誤一定在 60 秒內回到瀏覽器
         if (started) {
             try { await markFetchFailed(userDocRef, createdHere); } catch (ignore) {}
@@ -442,17 +442,17 @@ app.get('/export', async (req, res) => {
     try {
         const userDoc = await db.collection('users').doc(uid).get();
         if (!userDoc.exists) {
-            return res.status(404).send('No logs found.');
+            return res.status(404).send('找不到紀錄');
         }
 
         const info = userDoc.data().info || {};
         if (info.Lock && !lockKeyMatches(info, sessionData)) {
-            return res.status(401).send('Unauthorized. Data is locked.');
+            return res.status(401).send('資料已上鎖，請重新驗證');
         }
 
         const logsDoc = await db.collection('users').doc(uid).collection('data').doc('logs').get();
         if (!logsDoc.exists) {
-            return res.status(404).send('No logs found.');
+            return res.status(404).send('找不到紀錄');
         }
         const data = logsDoc.data();
         const logs = decodeLogs(data);
@@ -461,13 +461,19 @@ app.get('/export', async (req, res) => {
         res.send(JSON.stringify(withUtcTime(logs), null, 2));
     } catch (e) {
         console.error(e);
-        res.status(500).send('Internal Server Error');
+        res.status(500).send('伺服器錯誤，請稍後再試');
     }
 });
 
 app.get('/logout', (req, res) => {
     clearSession(res);
     res.redirect('/login');
+});
+
+// 台服 App 的 Google 登入：App 的 WebView 裡登入不了 Google，所以 App 用瀏覽器分頁打開這一頁，登入完帶著 idToken 回去。
+// 只能用 firebaseapp.com 的網址打開：轉址登入要和 Firebase 的登入中繼頁（/__/auth/handler）同網域，web.app 拿不到結果
+app.get('/app-login', (req, res) => {
+    res.render('app_login');
 });
 
 // Post handler for Firebase Auth token verification
@@ -479,7 +485,7 @@ app.post('/login_locked', async (req, res) => {
         
         const userDocRef = db.collection('users').doc(uid);
         const userDoc = await userDocRef.get();
-        if (!userDoc.exists) return res.status(404).json({ success: false, error: 'User not found' });
+        if (!userDoc.exists) return res.status(404).json({ success: false, error: '找不到該 ID 的紀錄' });
         
         const info = userDoc.data().info || {};
         if (info.Lock !== authUid) {
@@ -504,7 +510,7 @@ app.post('/login_locked', async (req, res) => {
 app.post('/api/toggleLock', async (req, res) => {
     const sessionData = getSession(req, res);
     if (!sessionData) {
-        return res.status(401).json({ success: false, error: 'Unauthorized' });
+        return res.status(401).json({ success: false, error: '登入狀態已失效，請重新登入' });
     }
     const uid = sessionData.uid;
     
@@ -525,8 +531,8 @@ app.post('/api/toggleLock', async (req, res) => {
                 t.update(userDocRef, { 'info.Lock': tokenUid, 'info.Key': key });
                 return 'ok';
             });
-            if (result === 'not-found') return res.status(404).json({ success: false, error: 'User not found' });
-            if (result === 'locked') return res.status(400).json({ success: false, error: 'Already locked' });
+            if (result === 'not-found') return res.status(404).json({ success: false, error: '找不到該 ID 的紀錄' });
+            if (result === 'locked') return res.status(400).json({ success: false, error: '資料已經上鎖' });
             setSession(res, sessionFor(uid, key));
             return res.json({ success: true });
         } else if (action === 'unlock') {
@@ -541,7 +547,7 @@ app.post('/api/toggleLock', async (req, res) => {
                 t.update(userDocRef, { 'info.Lock': FieldValue.delete(), 'info.Key': FieldValue.delete() });
                 return 'ok';
             });
-            if (result === 'not-found') return res.status(404).json({ success: false, error: 'User not found' });
+            if (result === 'not-found') return res.status(404).json({ success: false, error: '找不到該 ID 的紀錄' });
             if (result === 'denied') return res.status(403).json({ success: false, error: '授權不符，請重新登入後再試' });
             setSession(res, sessionFor(uid, null));
             return res.json({ success: true });
@@ -549,7 +555,7 @@ app.post('/api/toggleLock', async (req, res) => {
         return res.status(400).json({ success: false, error: '不明的操作' });
     } catch (e) {
         console.error(e);
-        return res.status(500).json({ success: false, error: 'Internal error: ' + (e.message || e.toString()) });
+        return res.status(500).json({ success: false, error: '伺服器錯誤：' + (e.message || e.toString()) });
     }
 });
 

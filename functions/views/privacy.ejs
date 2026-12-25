@@ -69,7 +69,7 @@
     
     <h1>隱私權政策 (Privacy Policy)</h1>
     
-    <p>最後更新日期 (Last Updated)：2026 年 5 月</p>
+    <p>最後更新日期 (Last Updated)：2026 年 12 月</p>
 
     <h2>1. 簡介 (Introduction)</h2>
     <p>「明日方舟繁中服尋訪紀錄分析」(Arknights TW Gacha Helper) 是一個完全開源的網頁工具與對應的 Chromium 擴充功能，旨在協助玩家匯出與統計其遊戲內的尋訪（抽卡）紀錄。</p>
@@ -93,7 +93,8 @@
     <p>由於官方的 API 設計有安全性考量（CORS 限制），擴充功能需要將取得的驗證資訊透過 HTTPS 以加密的方式發送到我們的 Firebase 伺服器進行代理請求與處理。</p>
     <ul>
       <li><strong>安全傳輸：</strong> 您與我們伺服器之間的所有通訊皆被 HTTPS / TLS 強制加密。</li>
-      <li><strong>無敏感資訊之持久儲存 (No Persistent Storage of Tokens)：</strong> 我們伺服器在取得您的紀錄後，會將您的尋訪紀錄 (Gacha Records) 暫時或經過轉換後快取至我們的 Firebase 雲端資料庫（僅以您的遊戲 UID 作為匿名索引），以便提供統計圖表功能。但您<strong>於Gryphline 網站的登入狀態、驗證 Cookie 與 Token 絕對不會被寫入我們的資料庫</strong>。抓取紀錄所需的授權憑證僅存放於一個 <code>httpOnly</code> Cookie，並在抓取完成後清除。</li>
+      <li><strong>無敏感資訊之持久儲存 (No Persistent Storage of Tokens)：</strong> 我們伺服器在取得您的紀錄後，會將您的尋訪紀錄 (Gacha Records) 暫時或經過轉換後快取至我們的 Firebase 雲端資料庫（以您的遊戲 UID 作為索引），以便提供統計圖表功能。但您<strong>於Gryphline 網站的登入狀態、驗證 Cookie 與 Token 絕對不會被寫入我們的資料庫</strong>。抓取紀錄所需的授權憑證僅存放於一個 <code>httpOnly</code> Cookie，並在抓取完成後清除。</li>
+      <li><strong>資料上鎖 (Data Lock)：</strong> 如果您用 Google 帳戶鎖定您的紀錄，我們會記錄您的 Google 帳戶。</li>
     </ul>
 
     <h2>5. 擴充功能權限聲明 (Extension Permissions Justification)</h2>

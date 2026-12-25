@@ -20,6 +20,7 @@
 *   具備全域的 Footer Menu（懸浮選單），統一導覽體驗。
 *   **（2026-12-11）抓取節流與逾時**：每頁之間的 `sleep(200)` 拿掉；Function 的 `timeoutSeconds` 從預設 60 秒提高到 300 秒（見下方「防爬蟲與併發限制」）。紀錄很多的帳號仍可能超過 Hosting 的 60 秒而看到 504，但紀錄會存進去（2026-12-24 起改由等待頁抓取，見下一條）。
 *   **（2026-12-24）P2-2 等待頁**：官方憑證登入（`method=cookie`，App、擴充也走這裡）不再在 `POST /login` 裡抓完，改成和終末地一樣先轉到 `/loading`，抓取交給 `/fetch-logs`，超過 60 秒時等待頁輪詢 `/check-ready`（見第 2 節第 7 點）。
+*   **（2026-12-24）App 裡的 Google 登入**：以前在台服 App 裡上鎖、或打開已上鎖的紀錄時，Google 登入會跳到外部瀏覽器，結果回不到 App。現在由 App 開瀏覽器分頁登入，再把結果交回頁面（見第 2 節第 8 點）。需要 App 1.0.5 以上，舊版會看到「請更新」。同時改成只向 Google 要 email，不再要名稱和頭像。
 *   **（2026-12-16）P6-3 紀錄壓縮**：`data/logs` 改存 gzip 壓縮後的 `jsonGzip`（Bytes），避開 Firestore 單一文件 1 MiB 的上限。讀寫都經過 `functions/logstore.js`，仍讀得懂舊的 `jsonString`、`records`，舊文件在下次寫入時才轉換。三站的 `logstore.js` 必須完全相同。上線後要退版只能 revert 這次的提交，不能退到讀取相容的 `393d037` 以前，否則讀不到壓縮過的文件，下次寫入還會蓋掉舊紀錄。
 *   **（2026-12-16）P1-9 時間顯示與公告框**：頁面上的時間改由 `ts` 換算成伺服器時間（UTC+8），統計資訊的注意事項第 10 條註明；存進資料庫和 `/export` 匯出的 `time` 一律是 UTC（`formatDateTime` 只用 `getUTC*`），欄位定義見 README 的「Data Format / 資料格式」。Function 和本機模擬器都跑在 UTC，不要用 `getHours()` 等本地時間函式產生給人看的時間。公告框（`.x82bAA .ab1yWq`）改由 CSS 補丁 `diff.txt` 跟著內容長高：一個區塊用一個框就好，不要再為了框高把內容切成好幾個框；要改官方 CSS 時改 `diff.txt`（`asset_download.sh` 會套用它），不要只改不進版控的 `public/css/your.css`。
 
@@ -35,7 +36,10 @@
     *   `index.ejs`：資料展示的儀表板 (Dashboard)。負責渲染總覽數據與近期出金。
     *   `privacy.ejs`：隱私權政策聲明頁面。
     *   `loading.ejs`：官方憑證登入後的等待頁（見下方第 7 點），從終末地移植。
+    *   `auth_prompt.ejs`：「資料已上鎖」頁，用 Google 驗證（見下方第 6 點）。
+    *   `app_login.ejs`：台服 App 專用的 Google 登入頁（見下方第 8 點）。
     *   `partials/seo-head.ejs`：各頁共用的 SEO head（見第 4 節第 5 點）。
+    *   `partials/google-login.ejs`：Firebase Auth 的 SDK 和 `googleIdToken()`（見下方第 8 點）。
 
 ### 核心架構決策 (Architecture Decisions)
 1.  **無狀態架構與隱私優先**：使用者的憑證（Tokens、Cookies）不寫入資料庫。抓取要跨好幾個請求（第 7 點），所以憑證只放在已簽章的 httpOnly `__session` cookie 的 `pending` 裡，抓完就清掉。
@@ -73,6 +77,16 @@
     *   新帳號第一次抓取就失敗時，`/fetch-logs` 刪掉自己建立、只剩時間戳的文件，和以前一樣不留下任何東西。
     *   `pending` 估算超過 3,800 bytes（瀏覽器的 cookie 上限約 4KB）時，`/login` 改回在同一個請求裡抓完。log 只記 cookie 的長度，不記內容。
     *   寫 `info` 時一律用 `set({ info: … }, { merge: true })` 或 dotted path 的 `update`，不要整個覆寫 `info`，否則會把 `Lock`、`Key` 一起蓋掉。
+8.  **Google 登入（資料上鎖用）**：統計頁和 `auth_prompt` 都呼叫 `partials/google-login.ejs` 的 `googleIdToken()`，再把 idToken 送到 `/api/toggleLock` 或 `/login_locked` 由伺服器驗證。一般瀏覽器用 `signInWithPopup`；在本站 App 裡（有 `window.ReactNativeWebView`）改走下面的流程。App 的頁面是 Android WebView：Google 禁止在裡面登入，而彈出的登入視窗會落在外部瀏覽器，兩邊的 cookie、暫存不相通，結果回不來。
+    1.  頁面送 `{ type: 'GOOGLE_LOGIN', state }` 給 App，`state` 是 32 個十六進位字元的隨機值。App 立刻呼叫 `window.onAppGoogleLogin({ started: true })`；3 秒內沒有回應就是 1.0.4 以前的 App，頁面顯示「請更新」。
+    2.  App 用瀏覽器分頁（Custom Tab）打開 `https://arknights-txwy-gacha.firebaseapp.com/app-login?state=…`，在那個分頁裡用 `signInWithRedirect` 登入。
+    3.  `/app-login` 拿到 idToken 後登出 Firebase，用 `intent://` 網址把 `state` 和 idToken 帶回 App。網址指定了 App 的 scheme 和套件名稱，別的 App 攔不到。
+    4.  App 核對 `state` 之後呼叫 `onAppGoogleLogin({ idToken })`；失敗是 `{ error }`，使用者關掉分頁是 `{ cancelled: true }`。
+    *   另一半在 App repo [`Arknights-TW-Gacha-Helper-App`](https://github.com/arknights-gacha/Arknights-TW-Gacha-Helper-App) 的 `lib/google-login.ts`，協定要兩邊一起改。**裝在手機上的 App 不會跟著網站更新**：改 `/app-login` 的網址、`state` 的格式或訊息時，舊版 App 要照樣能用，或看得到「請更新」。`app_login.ejs` 的 `APP_SCHEME`、`APP_PACKAGE` 要和 App 的 `app.json` 相同。
+    *   **[CRITICAL] `/app-login` 只能用 `firebaseapp.com` 的網址打開**：轉址登入要和 Firebase 的登入中繼頁（`/__/auth/handler`）同網域。用 `web.app` 打開時，登入完回得來，但拿不到結果。
+    *   **[CRITICAL] 不要改用 `GoogleAuthProvider`**：它會多要名稱和頭像，Firebase Authentication 會存下來。`OAuthProvider('google.com')` 只要 email。以前存的用 `scripts/auth-profile-cleanup.js` 清掉（一次性）。
+    *   **不要刪除 Firebase Authentication 裡的使用者**：刪掉之後，同一個 Google 帳號再登入會拿到新的 uid，和 `info.Lock` 對不起來，那個人只剩官方憑證能解鎖。
+    *   本機測試上鎖要多啟動 Auth 模擬器：`firebase emulators:start --only auth,functions,hosting`。`init.js` 的 `useEmulator=true` 會自動連過去；沒有啟動 `auth` 時連的是正式的 Google 登入。
 
 ---
 

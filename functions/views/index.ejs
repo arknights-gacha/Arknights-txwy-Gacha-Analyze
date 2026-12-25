@@ -34,16 +34,7 @@
       integrity="sha384-wFIO1nJgUOP2XDesMi2Xqyej8+jLnzOfBrJbdvz7Pp+UI88xOiL08fKFupi2KqR0"
       crossorigin="anonymous"></script>
 <%- include('partials/scrollbar') %>
-    <script defer src="/__/firebase/10.7.0/firebase-app-compat.js"></script>
-    <script defer src="/__/firebase/10.7.0/firebase-auth-compat.js"></script>
-    <script defer src="/__/firebase/init.js"></script>
-    <script defer>
-      window.addEventListener('DOMContentLoaded', () => {
-        if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-          firebase.auth().useEmulator('http://' + window.location.hostname + ':9099');
-        }
-      });
-    </script>
+<%- include('partials/google-login') %>
     <style>
       .collapsible-content {
         display: none;
@@ -617,9 +608,7 @@
             const body = { action };
             if (action === 'lock') {
                 // 上鎖要登入 Google，鎖記在這個 Google 帳號上
-                const provider = new firebase.auth.GoogleAuthProvider();
-                const result = await firebase.auth().signInWithPopup(provider);
-                body.idToken = await result.user.getIdToken();
+                body.idToken = await googleIdToken();
             } else if (!confirm('確定要解除資料鎖嗎？解鎖後，任何知道此 ID 的人都能查看或覆蓋這份紀錄。')) {
                 // 解鎖不用再登入 Google：看得到這一頁就有權限，由伺服器檢查（P6-20）
                 return;

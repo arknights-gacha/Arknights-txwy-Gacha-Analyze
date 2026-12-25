@@ -49,16 +49,7 @@
         font-size: 1.05rem;
       }
     </style>
-    <script defer src="/__/firebase/10.7.0/firebase-app-compat.js"></script>
-    <script defer src="/__/firebase/10.7.0/firebase-auth-compat.js"></script>
-    <script defer src="/__/firebase/init.js"></script>
-    <script defer>
-      window.addEventListener('DOMContentLoaded', () => {
-        if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-          firebase.auth().useEmulator('http://' + window.location.hostname + ':9099');
-        }
-      });
-    </script>
+<%- include('partials/google-login') %>
   </head>
   <body class="dark-mode" style="background-color: #000000; color: #e0e0e0">
     <div class="login-wrapper">
@@ -101,9 +92,7 @@
         btn.innerText = '驗證中...';
         
         try {
-            const provider = new firebase.auth.GoogleAuthProvider();
-            const result = await firebase.auth().signInWithPopup(provider);
-            const idToken = await result.user.getIdToken();
+            const idToken = await googleIdToken();
             
             const response = await fetch('/login_locked', {
                 method: 'POST',

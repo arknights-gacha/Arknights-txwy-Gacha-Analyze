@@ -1,0 +1,53 @@
+<%#
+  Google 登入（資料上鎖用）：統計頁、auth_prompt、app_login 在 <head> include 這個檔案，要登入時呼叫 googleIdToken()。
+  init.js 的 useEmulator=true：本機有啟動 Auth 模擬器就連模擬器，沒有就連正式的；線上沒有作用。
+%>
+    <script defer src="/__/firebase/10.7.0/firebase-app-compat.js"></script>
+    <script defer src="/__/firebase/10.7.0/firebase-auth-compat.js"></script>
+    <script defer src="/__/firebase/init.js?useEmulator=true"></script>
+    <script>
+      // 只要 email。不要改用 GoogleAuthProvider：它會多要名稱和頭像，我們用不到，不要存
+      function googleProvider() {
+        return new firebase.auth.OAuthProvider('google.com');
+      }
+
+      // 登入 Google，回傳 idToken。使用者自己取消時，錯誤的 code 是 auth/popup-closed-by-user
+      function googleIdToken() {
+        var bridge = window.ReactNativeWebView;
+        if (bridge && bridge.postMessage) return appGoogleIdToken(bridge);
+        // App 內嵌的網頁（Android WebView）開的登入視窗會跳到外部瀏覽器，結果回不來
+        if (/; wv\)/.test(navigator.userAgent)) return Promise.reject(googleLoginUnavailable());
+        return firebase.auth().signInWithPopup(googleProvider()).then(function (result) {
+          return result.user.getIdToken();
+        });
+      }
+
+      function googleLoginUnavailable() {
+        return new Error('這裡無法登入 Google。使用本站 App 時請更新到最新版，其他情況請改用瀏覽器開啟本站。');
+      }
+
+      // 在本站 App 裡：請 App 用瀏覽器分頁打開 /app-login，登入完由 App 呼叫 onAppGoogleLogin 交回結果
+      function appGoogleIdToken(bridge) {
+        return new Promise(function (resolve, reject) {
+          if (window.onAppGoogleLogin) return; // 連點兩次：上一次還沒結束，不理這一次
+          // 隨機值跟著走一圈，App 收到結果時核對，不接受別的網頁塞進來的 idToken
+          var state = Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) {
+            return b.toString(16).padStart(2, '0');
+          }).join('');
+          function finish(error, idToken) {
+            window.onAppGoogleLogin = null;
+            if (error) reject(error); else resolve(idToken);
+          }
+          // 1.0.4 以前的 App 不認得這個訊息，不會回應
+          var timer = setTimeout(function () { finish(googleLoginUnavailable()); }, 3000);
+          window.onAppGoogleLogin = function (reply) {
+            clearTimeout(timer);
+            if (reply.started) return;
+            if (reply.idToken) return finish(null, reply.idToken);
+            if (reply.error) return finish(new Error(reply.error));
+            finish(Object.assign(new Error('cancelled'), { code: 'auth/popup-closed-by-user' }));
+          };
+          bridge.postMessage(JSON.stringify({ type: 'GOOGLE_LOGIN', state: state }));
+        });
+      }
+    </script>

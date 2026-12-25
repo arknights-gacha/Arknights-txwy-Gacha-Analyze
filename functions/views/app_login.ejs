@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Google 登入 - 明日方舟繁中服尋訪紀錄分析</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        background: #000;
+        color: #e0e0e0;
+        font-family: sans-serif;
+        line-height: 1.6;
+        text-align: center;
+      }
+      p {
+        margin: 0 2rem;
+      }
+      .btn {
+        margin-top: 1.5rem;
+        padding: 0.75rem 2rem;
+        background: #10d1fe;
+        border: none;
+        border-radius: 0.25rem;
+        color: #000;
+        font-size: 1.1rem;
+        font-weight: bold;
+        text-decoration: none;
+      }
+      .btn[hidden] {
+        display: none;
+      }
+    </style>
+<%- include('partials/google-login') %>
+  </head>
+  <body>
+    <p id="message">正在前往 Google 登入…</p>
+    <a id="back" class="btn" hidden>回到 App</a>
+    <button id="retry" class="btn" onclick="login()" hidden>再試一次</button>
+
+    <script>
+      // 本站 App 用瀏覽器分頁打開這一頁（?state=<隨機值>）：登入 Google，再帶著 idToken 回到 App。
+      // App 讀不到瀏覽器分頁的 cookie，結果只能靠 App 專用網址帶回去；指定套件名稱，別的 App 攔不到。
+      const APP_SCHEME = 'gachaapp', APP_PACKAGE = 'com.kaihuang1122.arknightsgacha';
+      const state = new URLSearchParams(location.search).get('state') || '';
+
+      function show(text, buttonId) {
+        document.getElementById('message').textContent = text;
+        if (buttonId) document.getElementById(buttonId).hidden = false;
+      }
+
+      function failed(e) {
+        console.error(e);
+        show('沒有完成登入：' + (e.message || e), 'retry');
+      }
+
+      function login() {
+        sessionStorage.setItem('appLoginState', state);
+        const provider = googleProvider();
+        // 一律列出帳號：上鎖用的不一定是瀏覽器目前登入的那一個
+        provider.setCustomParameters({ prompt: 'select_account' });
+        firebase.auth().signInWithRedirect(provider).catch(failed);
+      }
+
+      window.addEventListener('DOMContentLoaded', async () => {
+        if (!/^[0-9a-f]{32}$/.test(state)) return show('這一頁由本站 App 開啟，不能直接使用。');
+        try {
+          const { user } = await firebase.auth().getRedirectResult();
+          if (user) {
+            const idToken = await user.getIdToken();
+            await firebase.auth().signOut(); // 登入狀態不留在瀏覽器裡
+            const back = document.getElementById('back');
+            back.href = `intent://google-login?state=${state}&idToken=${idToken}#Intent;scheme=${APP_SCHEME};package=${APP_PACKAGE};end`;
+            show('登入完成。', 'back');
+            location.href = back.href;
+          } else if (sessionStorage.getItem('appLoginState') === state) {
+            // 去過 Google 又回來，但沒有登入（按了返回）：不要自動再跳一次
+            show('沒有完成登入。', 'retry');
+          } else {
+            login();
+          }
+        } catch (e) {
+          failed(e);
+        }
+      });
+    </script>
+  </body>
+</html>
